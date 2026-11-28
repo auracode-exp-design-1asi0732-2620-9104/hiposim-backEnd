@@ -82,10 +82,11 @@ public sealed class ParameterHistoryTests
         }
 
         /// <summary>Records a change the way the update endpoints of US09 and US10 do: Record, then save.</summary>
-        public async Task RecordAsync(string key, object? previous, object? next, Guid adminId)
+        public async Task RecordAsync(
+            string key, object? previous, object? next, Guid adminId, string document = "RM N° 001-2026-VIVIENDA")
         {
             using var scope = Services.CreateScope();
-            scope.ServiceProvider.GetRequiredService<ParameterChangeLog>().Record(key, previous, next, adminId);
+            scope.ServiceProvider.GetRequiredService<ParameterChangeLog>().Record(key, previous, next, adminId, document);
             await scope.ServiceProvider.GetRequiredService<HipoSimDbContext>().SaveChangesAsync();
         }
     }
@@ -128,7 +129,7 @@ public sealed class ParameterHistoryTests
     {
         using var factory = new TestApiFactory();
         var admin = await factory.AddUserAsync("admin@hiposim.test", Roles.Admin, "HipoSim Admin");
-        await factory.RecordAsync("annualEffectiveRate", 0.0885m, 0.09m, admin.Id);
+        await factory.RecordAsync("annualEffectiveRate", 0.0885m, 0.09m, admin.Id, "  Circular BCRP 012-2026  ");
         await Task.Delay(20);
         var ranges = new[] { new { minPrice = 68800, maxPrice = 98100, bonus = 25700 } };
         await factory.RecordAsync("goodPayerBonusRanges", null, ranges, admin.Id);
@@ -150,6 +151,8 @@ public sealed class ParameterHistoryTests
         Assert.Equal(admin.Id, author.GetProperty("id").GetGuid());
         Assert.Equal("HipoSim Admin", author.GetProperty("fullName").GetString());
         Assert.Equal("admin@hiposim.test", author.GetProperty("email").GetString());
+        Assert.Equal("Circular BCRP 012-2026", oldest.GetProperty("supportingDocument").GetString());
+        Assert.Equal("RM N° 001-2026-VIVIENDA", newest.GetProperty("supportingDocument").GetString());
         Assert.True(oldest.GetProperty("changedAt").GetDateTimeOffset() <= newest.GetProperty("changedAt").GetDateTimeOffset());
     }
 
@@ -225,7 +228,7 @@ public sealed class ParameterHistoryTests
         using (var scope = factory.Services.CreateScope())
         {
             scope.ServiceProvider.GetRequiredService<ParameterChangeLog>()
-                .Record("annualEffectiveRate", 0.0885m, 0.09m, admin.Id);
+                .Record("annualEffectiveRate", 0.0885m, 0.09m, admin.Id, "RM N° 001-2026-VIVIENDA");
             // No SaveChangesAsync: the update endpoint decides when the change and its history are stored.
         }
 
@@ -240,7 +243,30 @@ public sealed class ParameterHistoryTests
         using var scope = factory.Services.CreateScope();
         var log = scope.ServiceProvider.GetRequiredService<ParameterChangeLog>();
 
-        Assert.Throws<ArgumentException>(() => log.Record(" ", 1, 2, Guid.NewGuid()));
-        Assert.Throws<ArgumentException>(() => log.Record(new string('a', 61), 1, 2, Guid.NewGuid()));
+        Assert.Throws<ArgumentException>(() => log.Record(" ", 1, 2, Guid.NewGuid(), "RM 001"));
+        Assert.Throws<ArgumentException>(() => log.Record(new string('a', 61), 1, 2, Guid.NewGuid(), "RM 001"));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("  ")]
+    [InlineData("ab")]
+    public void A_change_without_a_supporting_document_is_rejected(string? document)
+    {
+        using var factory = new TestApiFactory();
+        using var scope = factory.Services.CreateScope();
+        var log = scope.ServiceProvider.GetRequiredService<ParameterChangeLog>();
+
+        Assert.NotNull(ParameterChangeLog.ValidateSupportingDocument(document));
+        Assert.Throws<ArgumentException>(() => log.Record("annualEffectiveRate", 1, 2, Guid.NewGuid(), document!));
+    }
+
+    [Fact]
+    public void The_supporting_document_accepts_a_reference_or_a_link_up_to_300_characters()
+    {
+        Assert.Null(ParameterChangeLog.ValidateSupportingDocument("RM N° 001-2026-VIVIENDA"));
+        Assert.Null(ParameterChangeLog.ValidateSupportingDocument("https://www.gob.pe/institucion/vivienda/normas-legales"));
+        Assert.Null(ParameterChangeLog.ValidateSupportingDocument(new string('a', 300)));
+        Assert.NotNull(ParameterChangeLog.ValidateSupportingDocument(new string('a', 301)));
     }
 }

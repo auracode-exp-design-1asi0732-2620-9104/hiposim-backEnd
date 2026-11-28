@@ -311,6 +311,12 @@ namespace HipoSim.Api.Data.Migrations
                         .HasColumnType("jsonb")
                         .HasColumnName("previous_value");
 
+                    b.Property<string>("SupportingDocument")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("supporting_document");
+
                     b.HasKey("Id");
 
                     b.HasIndex("ChangedAt")
