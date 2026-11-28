@@ -114,7 +114,7 @@ namespace HipoSim.Api.Data.Migrations
 
                     b.ToTable("users", null, t =>
                         {
-                            t.HasCheckConstraint("ck_users_role", "role IN ('buyer', 'advisor')");
+                            t.HasCheckConstraint("ck_users_role", "role IN ('buyer', 'advisor', 'admin')");
                         });
                 });
 

@@ -87,7 +87,7 @@ public sealed class HipoSimDbContext(DbContextOptions<HipoSimDbContext> options)
             entity.HasIndex(u => u.EmailNormalized).IsUnique().HasDatabaseName("ix_users_email_normalized");
             entity.HasIndex(u => u.AgencyId).HasDatabaseName("ix_users_agency_id");
             entity.HasOne<Agency>().WithMany().HasForeignKey(u => u.AgencyId).OnDelete(DeleteBehavior.Restrict);
-            entity.ToTable(table => table.HasCheckConstraint("ck_users_role", "role IN ('buyer', 'advisor')"));
+            entity.ToTable(table => table.HasCheckConstraint("ck_users_role", "role IN ('buyer', 'advisor', 'admin')"));
         });
 
         modelBuilder.Entity<StoredSimulation>(entity =>

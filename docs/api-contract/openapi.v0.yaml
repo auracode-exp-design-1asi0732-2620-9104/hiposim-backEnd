@@ -57,6 +57,8 @@ tags:
     description: Simulations saved by the buyer (US06).
   - name: Events
     description: Anonymous usage events for the experiments (TS09).
+  - name: Admin
+    description: Platform administration. Every route requires the `admin` role (401 without a token, 403 for buyers and advisors).
 paths:
   /health:
     get:
@@ -711,6 +713,34 @@ paths:
           description: Missing or invalid token.
         "403":
           description: The token does not belong to a buyer.
+  /api/admin/me:
+    get:
+      tags: [Admin]
+      operationId: getAdminProfile
+      summary: Get the signed in administrator
+      description: |
+        Lets the administration web app confirm that the session belongs to the Administrador de la plataforma before
+        showing its screens. The account is created only by the seed (`Seed__Admin__Email` and `Seed__Admin__Password`);
+        public registration never grants the `admin` role. Every route under `/api/admin` follows the same rule:
+        401 without a token and 403 for buyers and advisors.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: The administrator.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserResponse"
+              example:
+                id: 6b1f0c52-5a0d-4b38-9a43-2f1d8f0c7e11
+                fullName: HipoSim Admin
+                email: admin.demo@hiposim.test
+                role: admin
+        "401":
+          description: Missing, invalid or expired token.
+        "403":
+          description: The token belongs to a buyer or an advisor.
   /api/events:
     post:
       tags: [Events]
@@ -947,7 +977,7 @@ components:
           format: email
         role:
           type: string
-          enum: [buyer, advisor]
+          enum: [buyer, advisor, admin]
     LoginResponse:
       type: object
       required: [accessToken, tokenType, expiresIn, user]

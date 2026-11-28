@@ -24,7 +24,7 @@ public sealed record LoginRequest(string? Email, string? Password);
 /// <param name="Id">User identifier.</param>
 /// <param name="FullName">Full name.</param>
 /// <param name="Email">Email address.</param>
-/// <param name="Role">Either `buyer` or `advisor`.</param>
+/// <param name="Role">`buyer`, `advisor` or `admin`.</param>
 public sealed record UserResponse(Guid Id, string FullName, string Email, string Role);
 
 /// <summary>Session returned by register and login.</summary>
