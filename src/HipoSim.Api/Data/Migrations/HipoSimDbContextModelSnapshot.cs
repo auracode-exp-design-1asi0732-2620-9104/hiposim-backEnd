@@ -281,6 +281,49 @@ namespace HipoSim.Api.Data.Migrations
                     b.ToTable("lead_status_changes", (string)null);
                 });
 
+            modelBuilder.Entity("HipoSim.Api.Data.ParameterChange", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("ChangedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("changed_at");
+
+                    b.Property<Guid>("ChangedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("changed_by");
+
+                    b.Property<string>("NewValue")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("new_value");
+
+                    b.Property<string>("ParameterKey")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("parameter_key");
+
+                    b.Property<string>("PreviousValue")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("previous_value");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ChangedAt")
+                        .HasDatabaseName("ix_parameter_changes_changed_at");
+
+                    b.HasIndex("ChangedBy");
+
+                    b.HasIndex("ParameterKey", "ChangedAt")
+                        .HasDatabaseName("ix_parameter_changes_key_changed_at");
+
+                    b.ToTable("parameter_changes", (string)null);
+                });
+
             modelBuilder.Entity("HipoSim.Api.Data.Scenario", b =>
                 {
                     b.Property<Guid>("Id")
@@ -456,6 +499,15 @@ namespace HipoSim.Api.Data.Migrations
                         .WithMany()
                         .HasForeignKey("LeadId")
                         .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("HipoSim.Api.Data.ParameterChange", b =>
+                {
+                    b.HasOne("HipoSim.Api.Data.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("ChangedBy")
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
 

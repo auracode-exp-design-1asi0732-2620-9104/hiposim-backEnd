@@ -13,6 +13,7 @@ public sealed class HipoSimDbContext(DbContextOptions<HipoSimDbContext> options)
     public DbSet<ContactMessage> ContactMessages => Set<ContactMessage>();
     public DbSet<UsageEvent> UsageEvents => Set<UsageEvent>();
     public DbSet<Scenario> Scenarios => Set<Scenario>();
+    public DbSet<ParameterChange> ParameterChanges => Set<ParameterChange>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -52,6 +53,21 @@ public sealed class HipoSimDbContext(DbContextOptions<HipoSimDbContext> options)
             entity.HasIndex(e => e.SessionId).HasDatabaseName("ix_usage_events_session_id");
             entity.ToTable(table => table.HasCheckConstraint(
                 "ck_usage_events_source", "source IN ('landing', 'mobile', 'web')"));
+        });
+
+        modelBuilder.Entity<ParameterChange>(entity =>
+        {
+            entity.ToTable("parameter_changes");
+            entity.HasKey(c => c.Id);
+            entity.Property(c => c.Id).HasColumnName("id");
+            entity.Property(c => c.ParameterKey).HasColumnName("parameter_key").HasMaxLength(60).IsRequired();
+            entity.Property(c => c.PreviousValue).HasColumnName("previous_value").HasColumnType("jsonb");
+            entity.Property(c => c.NewValue).HasColumnName("new_value").HasColumnType("jsonb").IsRequired();
+            entity.Property(c => c.ChangedBy).HasColumnName("changed_by").IsRequired();
+            entity.Property(c => c.ChangedAt).HasColumnName("changed_at").IsRequired();
+            entity.HasOne<AppUser>().WithMany().HasForeignKey(c => c.ChangedBy).OnDelete(DeleteBehavior.Restrict);
+            entity.HasIndex(c => c.ChangedAt).HasDatabaseName("ix_parameter_changes_changed_at");
+            entity.HasIndex(c => new { c.ParameterKey, c.ChangedAt }).HasDatabaseName("ix_parameter_changes_key_changed_at");
         });
 
         modelBuilder.Entity<Scenario>(entity =>
