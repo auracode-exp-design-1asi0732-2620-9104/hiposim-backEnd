@@ -5,8 +5,8 @@ using Microsoft.EntityFrameworkCore;
 namespace HipoSim.Api.Data;
 
 /// <summary>
-/// Idempotent demo seed: a demo agency and an optional advisor account. It runs in Development, and in a demo
-/// deployment only when Seed:Enabled is set.
+/// Idempotent demo seed: a demo agency, an optional advisor account and an optional platform administrator. It runs
+/// in Development, and in a demo deployment only when Seed:Enabled is set.
 /// </summary>
 public static class DatabaseSeed
 {
@@ -29,32 +29,52 @@ public static class DatabaseSeed
             await database.SaveChangesAsync(cancellationToken);
         }
 
-        var email = configuration["Seed:Advisor:Email"]?.Trim();
-        var password = configuration["Seed:Advisor:Password"];
+        await SeedAccountAsync(database, configuration, passwordHasher, "Seed:Advisor",
+            "Demo Advisor", Roles.Advisor, DemoAgencyId, cancellationToken);
+        await SeedAccountAsync(database, configuration, passwordHasher, "Seed:Admin",
+            "HipoSim Admin", Roles.Admin, agencyId: null, cancellationToken);
+    }
+
+    /// <summary>
+    /// Creates the account configured under <paramref name="section"/> (Email and Password) if it does not exist.
+    /// Without both values nothing is created: an account never gets a hard-coded password.
+    /// </summary>
+    private static async Task SeedAccountAsync(
+        HipoSimDbContext database,
+        IConfiguration configuration,
+        IPasswordHasher<AppUser> passwordHasher,
+        string section,
+        string fullName,
+        string role,
+        Guid? agencyId,
+        CancellationToken cancellationToken)
+    {
+        var email = configuration[$"{section}:Email"]?.Trim();
+        var password = configuration[$"{section}:Password"];
         if (string.IsNullOrWhiteSpace(email) || string.IsNullOrWhiteSpace(password))
-            return; // Never create an account with a hard-coded password.
+            return;
         if (password.Length < 8)
-            throw new InvalidOperationException("Seed:Advisor:Password must be at least 8 characters.");
+            throw new InvalidOperationException($"{section}:Password must be at least 8 characters.");
         var normalized = AccountValidation.NormalizeEmail(email);
         if (await database.Users.AnyAsync(u => u.EmailNormalized == normalized, cancellationToken))
             return;
 
         var now = DateTimeOffset.UtcNow;
-        var advisor = new AppUser
+        var user = new AppUser
         {
             Id = Guid.NewGuid(),
-            FullName = "Demo Advisor",
+            FullName = fullName,
             Email = email,
             EmailNormalized = normalized,
             Phone = "000000000",
-            Role = "advisor",
-            AgencyId = DemoAgencyId,
+            Role = role,
+            AgencyId = agencyId,
             AcceptedTermsAt = now,
             AcceptedDataProcessingAt = now,
             CreatedAt = now
         };
-        advisor.PasswordHash = passwordHasher.HashPassword(advisor, password);
-        database.Users.Add(advisor);
+        user.PasswordHash = passwordHasher.HashPassword(user, password);
+        database.Users.Add(user);
         await database.SaveChangesAsync(cancellationToken);
     }
 }

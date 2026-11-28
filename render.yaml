@@ -39,6 +39,11 @@ services:
         value: asesor.demo@hiposim.test
       - key: Seed__Advisor__Password
         generateValue: true
+      # Administrador de la plataforma (Sprint 4). The seed creates it only when both values exist.
+      - key: Seed__Admin__Email
+        value: admin.demo@hiposim.test
+      - key: Seed__Admin__Password
+        generateValue: true
       - key: Swagger__Enabled
         value: "true"
       # Origin of the advisor web app (for example its Vercel URL). Set it in the dashboard; leave it empty until then.
