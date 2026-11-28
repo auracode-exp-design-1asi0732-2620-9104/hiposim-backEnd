@@ -114,7 +114,7 @@ namespace HipoSim.Api.Data.Migrations
 
                     b.ToTable("users", null, t =>
                         {
-                            t.HasCheckConstraint("ck_users_role", "role IN ('buyer', 'advisor')");
+                            t.HasCheckConstraint("ck_users_role", "role IN ('buyer', 'advisor', 'admin')");
                         });
                 });
 
@@ -279,6 +279,55 @@ namespace HipoSim.Api.Data.Migrations
                         .HasDatabaseName("ix_lead_status_changes_lead_id");
 
                     b.ToTable("lead_status_changes", (string)null);
+                });
+
+            modelBuilder.Entity("HipoSim.Api.Data.ParameterChange", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("ChangedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("changed_at");
+
+                    b.Property<Guid>("ChangedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("changed_by");
+
+                    b.Property<string>("NewValue")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("new_value");
+
+                    b.Property<string>("ParameterKey")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("parameter_key");
+
+                    b.Property<string>("PreviousValue")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("previous_value");
+
+                    b.Property<string>("SupportingDocument")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("supporting_document");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ChangedAt")
+                        .HasDatabaseName("ix_parameter_changes_changed_at");
+
+                    b.HasIndex("ChangedBy");
+
+                    b.HasIndex("ParameterKey", "ChangedAt")
+                        .HasDatabaseName("ix_parameter_changes_key_changed_at");
+
+                    b.ToTable("parameter_changes", (string)null);
                 });
 
             modelBuilder.Entity("HipoSim.Api.Data.Scenario", b =>
@@ -456,6 +505,15 @@ namespace HipoSim.Api.Data.Migrations
                         .WithMany()
                         .HasForeignKey("LeadId")
                         .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("HipoSim.Api.Data.ParameterChange", b =>
+                {
+                    b.HasOne("HipoSim.Api.Data.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("ChangedBy")
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
 

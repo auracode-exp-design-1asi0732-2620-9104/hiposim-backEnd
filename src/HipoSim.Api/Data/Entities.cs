@@ -42,6 +42,23 @@ public sealed class UsageEvent
     public DateTimeOffset OccurredAt { get; set; }
 }
 
+/// <summary>
+/// One change of a financial parameter made by a platform administrator (US12). Values are stored as JSON so the
+/// same table holds the rate (a number) and the bonus ranges (a list).
+/// </summary>
+public sealed class ParameterChange
+{
+    public Guid Id { get; set; }
+    public string ParameterKey { get; set; } = string.Empty;
+    public string? PreviousValue { get; set; }
+    public string NewValue { get; set; } = "null";
+    public Guid ChangedBy { get; set; }
+    public DateTimeOffset ChangedAt { get; set; }
+
+    /// <summary>Document that backs the change (US12), for example a resolution number or the link to it.</summary>
+    public string SupportingDocument { get; set; } = string.Empty;
+}
+
 /// <summary>A simulation that a buyer saved under a name (US06).</summary>
 public sealed class Scenario
 {

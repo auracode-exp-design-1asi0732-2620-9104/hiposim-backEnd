@@ -32,6 +32,7 @@ builder.Services.AddDbContext<HipoSimDbContext>(options => options.UseNpgsql(con
 builder.Services.AddScoped<IPasswordHasher<AppUser>, PasswordHasher<AppUser>>();
 builder.Services.AddScoped<AuthService>();
 builder.Services.AddScoped<LeadService>();
+builder.Services.AddScoped<HipoSim.Api.Admin.ParameterChangeLog>();
 builder.Services.AddSingleton<JwtTokenService>();
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<ISimulationRepository, EfSimulationRepository>();

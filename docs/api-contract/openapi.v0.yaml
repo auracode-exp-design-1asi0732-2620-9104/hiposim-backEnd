@@ -57,6 +57,8 @@ tags:
     description: Simulations saved by the buyer (US06).
   - name: Events
     description: Anonymous usage events for the experiments (TS09).
+  - name: Admin
+    description: Platform administration. Every route requires the `admin` role (401 without a token, 403 for buyers and advisors).
 paths:
   /health:
     get:
@@ -711,6 +713,86 @@ paths:
           description: Missing or invalid token.
         "403":
           description: The token does not belong to a buyer.
+  /api/admin/me:
+    get:
+      tags: [Admin]
+      operationId: getAdminProfile
+      summary: Get the signed in administrator
+      description: |
+        Lets the administration web app confirm that the session belongs to the Administrador de la plataforma before
+        showing its screens. The account is created only by the seed (`Seed__Admin__Email` and `Seed__Admin__Password`);
+        public registration never grants the `admin` role. Every route under `/api/admin` follows the same rule:
+        401 without a token and 403 for buyers and advisors.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: The administrator.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserResponse"
+              example:
+                id: 6b1f0c52-5a0d-4b38-9a43-2f1d8f0c7e11
+                fullName: HipoSim Admin
+                email: admin.demo@hiposim.test
+                role: admin
+        "401":
+          description: Missing, invalid or expired token.
+        "403":
+          description: The token belongs to a buyer or an advisor.
+  /api/admin/parameters/history:
+    get:
+      tags: [Admin]
+      operationId: getParameterHistory
+      summary: List the changes of the financial parameters (US12)
+      description: |
+        Read-only history of the reference rate (US09) and the Bono del Buen Pagador ranges (US10). Each entry has the
+        previous value, the new value, the administrator who saved it, when, and the supporting document of the change. Newest first. The update endpoints
+        record the entry in the same transaction as the change.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: parameterKey
+          in: query
+          required: false
+          description: Only the changes of this parameter, for example `annualEffectiveRate` or `goodPayerBonusRanges`.
+          schema: { type: string, maxLength: 60 }
+        - name: limit
+          in: query
+          required: false
+          description: How many changes to return. Default 50.
+          schema: { type: integer, minimum: 1, maximum: 200, default: 50 }
+      responses:
+        "200":
+          description: The changes, newest first. Empty when nothing has changed yet.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ParameterChangeResponse"
+              example:
+                - id: dc543126-b8dd-4d6a-b7fa-306d5c3f6738
+                  parameterKey: annualEffectiveRate
+                  previousValue: 0.0885
+                  newValue: 0.09
+                  changedBy:
+                    id: 6c8d887d-bba2-4747-80d4-77b01cb85d71
+                    fullName: HipoSim Admin
+                    email: admin.demo@hiposim.test
+                  changedAt: "2026-11-28T02:33:13.782376+00:00"
+                  supportingDocument: RM N° 001-2026-VIVIENDA
+        "400":
+          description: "`limit` outside 1 to 200, or `parameterKey` longer than 60 characters."
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ValidationProblemDetails"
+        "401":
+          description: Missing, invalid or expired token.
+        "403":
+          description: The token belongs to a buyer or an advisor.
   /api/events:
     post:
       tags: [Events]
@@ -933,6 +1015,30 @@ components:
         password:
           type: string
           format: password
+    ParameterChangeResponse:
+      type: object
+      required: [id, parameterKey, previousValue, newValue, changedBy, changedAt, supportingDocument]
+      properties:
+        id: { type: string, format: uuid }
+        parameterKey: { type: string, maxLength: 60 }
+        previousValue:
+          description: Value before the change (any JSON value), or null for the first value of a parameter.
+          nullable: true
+        newValue:
+          description: Value after the change (any JSON value).
+        changedBy:
+          type: object
+          required: [id, fullName, email]
+          properties:
+            id: { type: string, format: uuid }
+            fullName: { type: string }
+            email: { type: string, format: email }
+        changedAt: { type: string, format: date-time }
+        supportingDocument:
+          type: string
+          minLength: 3
+          maxLength: 300
+          description: Document that backs the change (US12), such as a resolution number or the link to it.
     UserResponse:
       type: object
       required: [id, fullName, email, role]
@@ -947,7 +1053,7 @@ components:
           format: email
         role:
           type: string
-          enum: [buyer, advisor]
+          enum: [buyer, advisor, admin]
     LoginResponse:
       type: object
       required: [accessToken, tokenType, expiresIn, user]
