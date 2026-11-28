@@ -1,7 +1,11 @@
 namespace HipoSim.FinancialEngine;
 
-/// <summary>One step of the Good Payer Bonus table: properties up to <paramref name="MaxPropertyPrice"/> get <paramref name="Amount"/>.</summary>
-public sealed record GoodPayerBonusTier(double MaxPropertyPrice, double Amount);
+/// <summary>
+/// One range of the Good Payer Bonus table: properties priced from <paramref name="MinPropertyPrice"/> to
+/// <paramref name="MaxPropertyPrice"/>, both included, get <paramref name="Amount"/>. Where two ranges share a price,
+/// the lower one applies.
+/// </summary>
+public sealed record GoodPayerBonusTier(double MaxPropertyPrice, double Amount, double MinPropertyPrice = 0);
 
 public sealed record BenefitResult(string Name, bool Eligible, double AppliedAmount);
 
@@ -14,13 +18,14 @@ public sealed class BenefitsEngine
 
     /// <summary>
     /// Reference table taken from the HipoSim Landing Page simulator (js/main.js). It is NOT an official
-    /// Fondo Mivivienda table: the amounts and ranges must be confirmed and kept up to date (AdminParameter).
+    /// Fondo Mivivienda table: the amounts and ranges must be confirmed and kept up to date. The API keeps the table
+    /// in force in <c>admin_parameters</c>, which starts with these values.
     /// </summary>
     public static IReadOnlyList<GoodPayerBonusTier> ReferenceTiers { get; } =
     [
         new GoodPayerBonusTier(MaxPropertyPrice: 200_000, Amount: 26_400),
-        new GoodPayerBonusTier(MaxPropertyPrice: 300_000, Amount: 18_200),
-        new GoodPayerBonusTier(MaxPropertyPrice: 400_000, Amount: 10_000),
+        new GoodPayerBonusTier(MaxPropertyPrice: 300_000, Amount: 18_200, MinPropertyPrice: 200_000),
+        new GoodPayerBonusTier(MaxPropertyPrice: 400_000, Amount: 10_000, MinPropertyPrice: 300_000),
     ];
 
     private readonly IReadOnlyList<GoodPayerBonusTier> _tiers;
@@ -36,7 +41,9 @@ public sealed class BenefitsEngine
     /// </summary>
     public BenefitResult EvaluateGoodPayerBonus(double propertyPrice, bool apply)
     {
-        var tier = _tiers.FirstOrDefault(candidate => propertyPrice <= candidate.MaxPropertyPrice);
+        // The tiers are sorted by maximum price, so a price shared by two ranges takes the lower one.
+        var tier = _tiers.FirstOrDefault(candidate =>
+            propertyPrice >= candidate.MinPropertyPrice && propertyPrice <= candidate.MaxPropertyPrice);
         if (tier is null)
         {
             return new BenefitResult(GoodPayerBonusName, Eligible: false, AppliedAmount: 0);

@@ -43,6 +43,17 @@ public sealed class UsageEvent
 }
 
 /// <summary>
+/// A financial parameter in force (US09 and US10), one row per parameter. The value is JSON, with the same keys and
+/// shapes as <see cref="ParameterChange"/>, which keeps the past values (US12).
+/// </summary>
+public sealed class AdminParameter
+{
+    public string Key { get; set; } = string.Empty;
+    public string Value { get; set; } = "null";
+    public DateTimeOffset EffectiveFrom { get; set; }
+}
+
+/// <summary>
 /// One change of a financial parameter made by a platform administrator (US12). Values are stored as JSON so the
 /// same table holds the rate (a number) and the bonus ranges (a list).
 /// </summary>

@@ -22,6 +22,30 @@ namespace HipoSim.Api.Data.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("HipoSim.Api.Data.AdminParameter", b =>
+                {
+                    b.Property<string>("Key")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("key");
+
+                    b.Property<DateTimeOffset>("EffectiveFrom")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("effective_from");
+
+                    b.Property<string>("Value")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("value");
+
+                    b.HasKey("Key");
+
+                    b.ToTable("admin_parameters", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_admin_parameters_key", "key IN ('annualEffectiveRate', 'goodPayerBonusRanges')");
+                        });
+                });
+
             modelBuilder.Entity("HipoSim.Api.Data.Agency", b =>
                 {
                     b.Property<Guid>("Id")

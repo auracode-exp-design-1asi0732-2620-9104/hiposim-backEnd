@@ -12,7 +12,7 @@ public interface ISimulationService
 /// <summary>Validates the request, applies the bonus, runs the financial engine and persists the result.</summary>
 public sealed class SimulationService(
     SimulationRequestValidator validator,
-    BenefitsEngine benefitsEngine,
+    IBonusTierSource bonusTierSource,
     FinancialEngine.FinancialEngine financialEngine,
     IOptions<SimulationDefaults> defaults,
     ISimulationRepository repository,
@@ -30,7 +30,9 @@ public sealed class SimulationService(
         }
 
         var assumptions = defaults.Value;
-        var benefit = benefitsEngine.EvaluateGoodPayerBonus(validated.PropertyPrice, validated.ApplyGoodPayerBonus);
+        var tiers = await bonusTierSource.GetCurrentAsync(cancellationToken);
+        var benefit = new BenefitsEngine(tiers)
+            .EvaluateGoodPayerBonus(validated.PropertyPrice, validated.ApplyGoodPayerBonus);
 
         var toFinance = Math.Round(validated.PropertyPrice - validated.DownPayment - benefit.AppliedAmount, 2);
         if (toFinance <= 0)

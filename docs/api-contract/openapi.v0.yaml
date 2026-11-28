@@ -5,7 +5,8 @@ info:
   description: |
     Contract v0 (DRAFT) shared by the Android app, the advisor web app and the API.
     Scope: health, authentication, the simulation endpoint and its PDF report (TS03, TS06, TS07, US01, US02, US04, US05, US13, US22, US26).
-    It also lists the agencies a buyer can send a simulation to (`GET /api/agencies`, US21).
+    It also lists the agencies a buyer can send a simulation to (`GET /api/agencies`, US21) and returns the
+    financial parameters in force (`GET /api/parameters`, US09 and US10).
     Leads (TS08, `/api/leads`) are not in this version.
 
     **Conventions**
@@ -59,6 +60,8 @@ tags:
     description: Anonymous usage events for the experiments (TS09).
   - name: Admin
     description: Platform administration. Every route requires the `admin` role (401 without a token, 403 for buyers and advisors).
+  - name: Parameters
+    description: Financial parameters in force, read by every client and by the simulation (US09, US10).
 paths:
   /health:
     get:
@@ -713,6 +716,36 @@ paths:
           description: Missing or invalid token.
         "403":
           description: The token does not belong to a buyer.
+  /api/parameters:
+    get:
+      tags: [Parameters]
+      operationId: getParameters
+      summary: Get the financial parameters in force (US09, US10)
+      description: |
+        The reference TEA and the price ranges of the Bono del Buen Pagador. `POST /api/simulations` applies these
+        ranges to every new simulation. The rate of a simulation is still the `annualEffectiveRate` of its request, so
+        a client that wants the reference rate reads it here and sends it. Saved simulations are not recalculated.
+
+        Both prices of a range are included, and a price shared by two ranges takes the lower one. A price outside
+        every range gets no bonus. The starting ranges come from the Landing Page and are not an official Fondo
+        Mivivienda table.
+      security: []
+      responses:
+        "200":
+          description: The values in force.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ParametersResponse"
+              example:
+                annualEffectiveRate: 0.0885
+                goodPayerBonusRanges:
+                  - { minPrice: 0, maxPrice: 200000, bonus: 26400 }
+                  - { minPrice: 200000, maxPrice: 300000, bonus: 18200 }
+                  - { minPrice: 300000, maxPrice: 400000, bonus: 10000 }
+                effectiveFrom:
+                  annualEffectiveRate: "2026-11-28T03:28:55+00:00"
+                  goodPayerBonusRanges: "2026-11-28T03:28:55+00:00"
   /api/admin/me:
     get:
       tags: [Admin]
@@ -1014,6 +1047,29 @@ components:
         password:
           type: string
           format: password
+    GoodPayerBonusRange:
+      type: object
+      required: [minPrice, maxPrice, bonus]
+      properties:
+        minPrice: { type: number, description: Lowest property price of the range, included. }
+        maxPrice: { type: number, description: Highest property price of the range, included. }
+        bonus: { type: number, description: Bonus amount in PEN. }
+    ParametersResponse:
+      type: object
+      required: [annualEffectiveRate, goodPayerBonusRanges, effectiveFrom]
+      properties:
+        annualEffectiveRate: { type: number, description: "Reference TEA as a fraction: 0.0885 means 8.85%." }
+        goodPayerBonusRanges:
+          type: array
+          items:
+            $ref: "#/components/schemas/GoodPayerBonusRange"
+        effectiveFrom:
+          type: object
+          description: Since when each value applies; null if it was never stored.
+          required: [annualEffectiveRate, goodPayerBonusRanges]
+          properties:
+            annualEffectiveRate: { type: string, format: date-time, nullable: true }
+            goodPayerBonusRanges: { type: string, format: date-time, nullable: true }
     ParameterChangeResponse:
       type: object
       required: [id, parameterKey, previousValue, newValue, changedBy, changedAt]
