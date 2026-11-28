@@ -741,6 +741,57 @@ paths:
           description: Missing, invalid or expired token.
         "403":
           description: The token belongs to a buyer or an advisor.
+  /api/admin/parameters/history:
+    get:
+      tags: [Admin]
+      operationId: getParameterHistory
+      summary: List the changes of the financial parameters (US12)
+      description: |
+        Read-only history of the reference rate (US09) and the Bono del Buen Pagador ranges (US10). Each entry has the
+        previous value, the new value, the administrator who saved it and when. Newest first. The update endpoints
+        record the entry in the same transaction as the change.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: parameterKey
+          in: query
+          required: false
+          description: Only the changes of this parameter, for example `annualEffectiveRate` or `goodPayerBonusRanges`.
+          schema: { type: string, maxLength: 60 }
+        - name: limit
+          in: query
+          required: false
+          description: How many changes to return. Default 50.
+          schema: { type: integer, minimum: 1, maximum: 200, default: 50 }
+      responses:
+        "200":
+          description: The changes, newest first. Empty when nothing has changed yet.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ParameterChangeResponse"
+              example:
+                - id: dc543126-b8dd-4d6a-b7fa-306d5c3f6738
+                  parameterKey: annualEffectiveRate
+                  previousValue: 0.0885
+                  newValue: 0.09
+                  changedBy:
+                    id: 6c8d887d-bba2-4747-80d4-77b01cb85d71
+                    fullName: HipoSim Admin
+                    email: admin.demo@hiposim.test
+                  changedAt: "2026-11-28T02:33:13.782376+00:00"
+        "400":
+          description: "`limit` outside 1 to 200, or `parameterKey` longer than 60 characters."
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ValidationProblemDetails"
+        "401":
+          description: Missing, invalid or expired token.
+        "403":
+          description: The token belongs to a buyer or an advisor.
   /api/events:
     post:
       tags: [Events]
@@ -963,6 +1014,25 @@ components:
         password:
           type: string
           format: password
+    ParameterChangeResponse:
+      type: object
+      required: [id, parameterKey, previousValue, newValue, changedBy, changedAt]
+      properties:
+        id: { type: string, format: uuid }
+        parameterKey: { type: string, maxLength: 60 }
+        previousValue:
+          description: Value before the change (any JSON value), or null for the first value of a parameter.
+          nullable: true
+        newValue:
+          description: Value after the change (any JSON value).
+        changedBy:
+          type: object
+          required: [id, fullName, email]
+          properties:
+            id: { type: string, format: uuid }
+            fullName: { type: string }
+            email: { type: string, format: email }
+        changedAt: { type: string, format: date-time }
     UserResponse:
       type: object
       required: [id, fullName, email, role]
