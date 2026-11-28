@@ -65,6 +65,8 @@ public sealed class HipoSimDbContext(DbContextOptions<HipoSimDbContext> options)
             entity.Property(c => c.NewValue).HasColumnName("new_value").HasColumnType("jsonb").IsRequired();
             entity.Property(c => c.ChangedBy).HasColumnName("changed_by").IsRequired();
             entity.Property(c => c.ChangedAt).HasColumnName("changed_at").IsRequired();
+            entity.Property(c => c.SupportingDocument).HasColumnName("supporting_document")
+                .HasMaxLength(Admin.ParameterChangeLog.MaxSupportingDocumentLength).IsRequired();
             entity.HasOne<AppUser>().WithMany().HasForeignKey(c => c.ChangedBy).OnDelete(DeleteBehavior.Restrict);
             entity.HasIndex(c => c.ChangedAt).HasDatabaseName("ix_parameter_changes_changed_at");
             entity.HasIndex(c => new { c.ParameterKey, c.ChangedAt }).HasDatabaseName("ix_parameter_changes_key_changed_at");
