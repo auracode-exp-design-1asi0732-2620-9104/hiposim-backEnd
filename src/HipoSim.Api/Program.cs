@@ -102,7 +102,7 @@ builder.Services.AddSwaggerGen(options =>
     options.SwaggerDoc("v1", new OpenApiInfo
     {
         Title = "HipoSim API",
-        Version = "v0.1.0",
+        Version = "v0.2.0",
         Description = """
             REST API of HipoSim, the mortgage simulator shared by the Android app, the advisor web app and the Landing Page.
 
