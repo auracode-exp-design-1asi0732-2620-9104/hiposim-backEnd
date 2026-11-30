@@ -1,6 +1,6 @@
 ﻿{
   "info": {
-    "name": "HipoSim API v0.2.0",
+    "name": "HipoSim API v0.3.0",
     "description": "Coleccion de la seccion 5.2.6 (RESTful API Documentation). Auth (TS07, US13, US26) y Simulations (TS06) estan implementados. Agencies y Leads son carpetas vacias que se llenan cuando existan los endpoints. Admin (rol admin, US09, US10, US11 y US12) cubre los codigos 200, 400, 401 y 403 de /api/admin. Contrato: docs/api-contract/openapi.v0.yaml. Ejecutar la carpeta Auth en orden: el registro crea el correo y el token que usan los demas requests.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
