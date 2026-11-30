@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: HipoSim API
-  version: 0.2.0
+  version: 0.3.0
   description: |
     Contract v0 (DRAFT) shared by the Android app, the advisor web app and the API.
     Scope: health, authentication, the simulation endpoint and its PDF report (TS03, TS06, TS07, US01, US02, US04, US05, US13, US22, US26).
