@@ -300,6 +300,48 @@ class KpiTests(unittest.TestCase):
         self.assertEqual(1, table["landing"]["sessions_with_contact"].value)
         self.assertEqual(1, table["mobile"]["sessions_with_contact"].value)
 
+    def test_also_with_counts_only_the_sessions_that_have_both_events(self):
+        events = [
+            event("start", "s1", "2026-11-08T10:00:00Z"),
+            event("done", "s1", "2026-11-08T10:00:10Z"),
+            event("done", "s1", "2026-11-08T10:00:20Z"),
+            event("start", "s2", "2026-11-08T10:00:00Z"),  # abandoned
+            event("done", "s3", "2026-11-08T10:00:00Z"),  # its start is not in the data
+            event("done", "s4", "2026-11-08T10:00:00Z"),
+            event("retry", "s4", "2026-11-08T10:00:30Z"),  # the order does not matter
+        ]
+        spec = [
+            {"id": "one_name", "type": "sessions", "event": "done", "also_with": "start"},
+            {"id": "list", "type": "sessions", "event": "done", "also_with": ["start", "retry"]},
+        ]
+
+        results = kpis.compute(spec, events)
+
+        self.assertEqual(1, results["one_name"].value)
+        self.assertEqual(2, results["list"].value)
+        self.assertEqual({"done", "start", "retry"}, kpis.configured_event_names({"kpis": spec}))
+
+    def test_the_real_completion_rate_is_per_session_and_cannot_go_over_100(self):
+        path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "kpi_config.json")
+        with open(path, encoding="utf-8") as handle:
+            config = kpis.validate_config(json.load(handle))
+        events = [
+            # One start and two completions: the app sends one start for each form.
+            event("simulation_started", "m1", "2026-11-08T10:00:00Z", "mobile"),
+            event("simulation_completed", "m1", "2026-11-08T10:00:10Z", "mobile"),
+            event("simulation_completed", "m1", "2026-11-08T10:00:20Z", "mobile"),
+            # One abandoned session, and one whose start is not in the data.
+            event("simulation_started", "l1", "2026-11-08T10:00:00Z", "landing"),
+            event("simulation_completed", "l2", "2026-11-08T10:00:00Z", "landing"),
+        ]
+
+        table = dict(kpis.compute_by_group(config, events))
+
+        rates = {group: (r["completion_rate"].numerator, r["completion_rate"].denominator)
+                 for group, r in table.items()}
+        self.assertEqual({"Total": (1, 2), "landing": (0, 1), "mobile": (1, 1)}, rates)
+        self.assertEqual(0.5, table["Total"]["completion_rate"].value)
+
     def test_median_time_to_first_completed_simulation(self):
         results = kpis.compute(KPI_LIST, EVENTS)
 
@@ -404,6 +446,14 @@ class KpiTests(unittest.TestCase):
             "median without to": {"columns": COLUMNS, "kpis": [{"id": "a", "type": "median_seconds_between"}]},
             "ratio before its parts": {"columns": COLUMNS,
                                        "kpis": [{"id": "r", "type": "ratio", "numerator": "n", "denominator": "d"}]},
+            "also_with in a count": {"columns": COLUMNS,
+                                     "kpis": [{"id": "a", "type": "count", "event": "x", "also_with": "y"}]},
+            "also_with in a median": {"columns": COLUMNS, "kpis": [
+                {"id": "a", "type": "median_seconds_between", "to": "x", "also_with": "y"}]},
+            "also_with without event": {"columns": COLUMNS,
+                                        "kpis": [{"id": "a", "type": "sessions", "also_with": "y"}]},
+            "also_with empty list": {"columns": COLUMNS,
+                                     "kpis": [{"id": "a", "type": "sessions", "event": "x", "also_with": []}]},
         }
         for name, config in cases.items():
             with self.subTest(name), self.assertRaises(kpis.ConfigError):
