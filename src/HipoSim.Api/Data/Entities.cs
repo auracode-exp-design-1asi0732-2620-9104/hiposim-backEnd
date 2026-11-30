@@ -65,6 +65,9 @@ public sealed class ParameterChange
     public string NewValue { get; set; } = "null";
     public Guid ChangedBy { get; set; }
     public DateTimeOffset ChangedAt { get; set; }
+
+    /// <summary>Document that backs the change (US12), for example a resolution number or the link to it.</summary>
+    public string SupportingDocument { get; set; } = string.Empty;
 }
 
 /// <summary>A simulation that a buyer saved under a name (US06).</summary>

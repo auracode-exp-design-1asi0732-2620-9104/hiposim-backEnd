@@ -781,7 +781,7 @@ paths:
       summary: List the changes of the financial parameters (US12)
       description: |
         Read-only history of the reference rate (US09) and the Bono del Buen Pagador ranges (US10). Each entry has the
-        previous value, the new value, the administrator who saved it and when. Newest first. The update endpoints
+        previous value, the new value, the administrator who saved it, when, and the supporting document of the change. Newest first. The update endpoints
         record the entry in the same transaction as the change.
       security:
         - bearerAuth: []
@@ -815,6 +815,7 @@ paths:
                     fullName: HipoSim Admin
                     email: admin.demo@hiposim.test
                   changedAt: "2026-11-28T02:33:13.782376+00:00"
+                  supportingDocument: RM N° 001-2026-VIVIENDA
         "400":
           description: "`limit` outside 1 to 200, or `parameterKey` longer than 60 characters."
           content:
@@ -1072,7 +1073,7 @@ components:
             goodPayerBonusRanges: { type: string, format: date-time, nullable: true }
     ParameterChangeResponse:
       type: object
-      required: [id, parameterKey, previousValue, newValue, changedBy, changedAt]
+      required: [id, parameterKey, previousValue, newValue, changedBy, changedAt, supportingDocument]
       properties:
         id: { type: string, format: uuid }
         parameterKey: { type: string, maxLength: 60 }
@@ -1089,6 +1090,11 @@ components:
             fullName: { type: string }
             email: { type: string, format: email }
         changedAt: { type: string, format: date-time }
+        supportingDocument:
+          type: string
+          minLength: 3
+          maxLength: 300
+          description: Document that backs the change (US12), such as a resolution number or the link to it.
     UserResponse:
       type: object
       required: [id, fullName, email, role]

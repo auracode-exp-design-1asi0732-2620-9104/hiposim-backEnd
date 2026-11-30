@@ -13,7 +13,7 @@ public sealed class ParameterHistoryController(ParameterChangeLog history) : Con
     /// <summary>List the changes of the financial parameters (US12)</summary>
     /// <remarks>
     /// Every change saved by an administrator (the reference rate of US09 and the Bono del Buen Pagador ranges of
-    /// US10) is recorded with the previous value, the new value, who saved it and when. The list is read-only and
+    /// US10) is recorded with the previous value, the new value, who saved it, when, and the document that backs it. The list is read-only and
     /// goes from the newest change to the oldest.
     /// </remarks>
     /// <param name="parameterKey">Optional: only the changes of this parameter, for example `annualEffectiveRate`.</param>

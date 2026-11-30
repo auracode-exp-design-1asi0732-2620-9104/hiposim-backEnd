@@ -7,7 +7,7 @@ databases:
     region: oregon
     databaseName: hiposim
     user: hiposim
-    postgresMajorVersion: "16"
+    postgresMajorVersion: "18"
 
 services:
   - type: web
