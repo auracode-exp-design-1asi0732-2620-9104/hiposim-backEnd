@@ -5,8 +5,9 @@ info:
   description: |
     Contract v0 (DRAFT) shared by the Android app, the advisor web app and the API.
     Scope: health, authentication, the simulation endpoint and its PDF report (TS03, TS06, TS07, US01, US02, US04, US05, US13, US22, US26).
-    It also lists the agencies a buyer can send a simulation to (`GET /api/agencies`, US21) and returns the
-    financial parameters in force (`GET /api/parameters`, US09 and US10).
+    It also lists the agencies a buyer can send a simulation to (`GET /api/agencies`, US21), returns the
+    financial parameters in force (`GET /api/parameters`) and lets the administrator save them
+    (`PUT /api/admin/parameters/{key}`, US09 and US10).
     Leads (TS08, `/api/leads`) are not in this version.
 
     **Conventions**
@@ -774,6 +775,89 @@ paths:
           description: Missing, invalid or expired token.
         "403":
           description: The token belongs to a buyer or an advisor.
+  /api/admin/parameters/annualEffectiveRate:
+    put:
+      tags: [Admin]
+      operationId: updateReferenceRate
+      summary: Save the reference TEA (US09)
+      description: |
+        The new rate applies at once: `effectiveFrom` is the moment it is saved, and `GET /api/parameters` returns it.
+        There is no scheduling for a later date. The change and its history entry are saved in the same transaction.
+        `POST /api/simulations` still takes the rate from its own request.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateReferenceRateRequest"
+            example:
+              annualEffectiveRate: 0.09
+              supportingDocument: RM N° 001-2026-VIVIENDA
+      responses:
+        "200":
+          description: The parameters in force after the change.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ParametersResponse"
+        "400":
+          description: |
+            The rate is missing, zero, negative or above 1, or the supporting document is missing or does not have
+            3 to 300 characters. Nothing changes.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ValidationProblemDetails"
+        "401":
+          description: Missing, invalid or expired token, or an account that is no longer an administrator.
+        "403":
+          description: The token belongs to a buyer or an advisor.
+  /api/admin/parameters/goodPayerBonusRanges:
+    put:
+      tags: [Admin]
+      operationId: updateGoodPayerBonusRanges
+      summary: Save the Bono del Buen Pagador ranges (US10)
+      description: |
+        Replaces the whole table, which is stored sorted by `minPrice`, and the next simulation already uses it.
+        Saved simulations are not recalculated. Send from 1 to 10 ranges, in any order. In each range `minPrice` is
+        zero or more, `maxPrice` is greater than `minPrice`, and `bonus` is greater than 0 and lower than `maxPrice`.
+        Both prices are included. Two ranges may share a boundary price (it takes the lower range) but cannot overlap.
+        A price between two ranges, or outside all of them, gets no bonus.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateBonusRangesRequest"
+            example:
+              goodPayerBonusRanges:
+                - { minPrice: 0, maxPrice: 200000, bonus: 26400 }
+                - { minPrice: 200000, maxPrice: 300000, bonus: 18200 }
+                - { minPrice: 300000, maxPrice: 400000, bonus: 10000 }
+              supportingDocument: RM N° 001-2026-VIVIENDA
+      responses:
+        "200":
+          description: The parameters in force after the change.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ParametersResponse"
+        "400":
+          description: |
+            A range breaks a rule (for example `goodPayerBonusRanges[1].bonus`), the ranges overlap, or the supporting
+            document is missing or does not have 3 to 300 characters. Nothing changes.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ValidationProblemDetails"
+        "401":
+          description: Missing, invalid or expired token, or an account that is no longer an administrator.
+        "403":
+          description: The token belongs to a buyer or an advisor.
   /api/admin/parameters/history:
     get:
       tags: [Admin]
@@ -1055,6 +1139,36 @@ components:
         minPrice: { type: number, description: Lowest property price of the range, included. }
         maxPrice: { type: number, description: Highest property price of the range, included. }
         bonus: { type: number, description: Bonus amount in PEN. }
+    UpdateReferenceRateRequest:
+      type: object
+      required: [annualEffectiveRate, supportingDocument]
+      properties:
+        annualEffectiveRate:
+          type: number
+          minimum: 0
+          exclusiveMinimum: true
+          maximum: 1
+          description: "TEA as a fraction: 0.0885 means 8.85%."
+        supportingDocument:
+          type: string
+          minLength: 3
+          maxLength: 300
+          description: Document that backs the change, such as a resolution number or its link.
+    UpdateBonusRangesRequest:
+      type: object
+      required: [goodPayerBonusRanges, supportingDocument]
+      properties:
+        goodPayerBonusRanges:
+          type: array
+          minItems: 1
+          maxItems: 10
+          items:
+            $ref: "#/components/schemas/GoodPayerBonusRange"
+        supportingDocument:
+          type: string
+          minLength: 3
+          maxLength: 300
+          description: Document that backs the change, such as a resolution number or its link.
     ParametersResponse:
       type: object
       required: [annualEffectiveRate, goodPayerBonusRanges, effectiveFrom]

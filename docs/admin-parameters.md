@@ -1,15 +1,15 @@
 # **Admin Parameters (US09 and US10)**
 
-Documento de dos tareas del backend: la tabla `admin_parameters`, con el motor leyendo de ella, y `GET /api/parameters`.
+Documento de las tareas del backend sobre los parámetros: la tabla `admin_parameters`, con el motor leyendo de ella, `GET /api/parameters` y los `PUT` con los que el administrador guarda la TEA y los rangos.
 
 ## **1. Status**
 
-| Pieza | Estado al 2026-11-27 |
+| Pieza | Estado al 2026-11-29 |
 |:--|:--|
 | Tabla `admin_parameters` y su migración (`20261128032855_AddAdminParameters`) | Hecho. |
 | La simulación lee de la tabla los rangos del Bono del Buen Pagador | Hecho. |
 | `GET /api/parameters` (público) | Hecho. |
-| `PUT` de la tasa (US09) y de los rangos (US10) | Pendiente (sección 6). |
+| `PUT` de la tasa (US09) y de los rangos (US10) | Hecho (sección 6). US09 sigue incompleta: la TEA guardada todavía no cambia las simulaciones (sección 4). |
 | Vista previa antes de publicar (US11) | Pendiente. |
 
 ## **2. Table**
@@ -59,20 +59,51 @@ No necesita token. Respuesta (las fechas son de ejemplo):
 
 `effectiveFrom` es `null` solo si ese valor nunca se guardó. Está en `docs/api-contract/openapi.v0.yaml` y en Swagger.
 
-## **6. What the PUT Endpoints Need**
+## **6. Saving a Parameter (PUT)**
 
-1. Rutas bajo `/api/admin/parameters` con `[Authorize(Roles = Roles.Admin)]`.
-2. Cambiar `value` y `effective_from` de la fila.
-3. Antes de `SaveChangesAsync`, llamar a `ParameterChangeLog.Record(clave, valorAnterior, valorNuevo, idDelAdministrador)`, con las claves de `ParameterKeys` y los rangos como `GoodPayerBonusRange`. Así el cambio y su historial se guardan juntos.
-4. Validar antes de guardar. US09 exige rechazar una TEA negativa o igual a cero. Para los rangos falta definir las reglas (por ejemplo, mínimo menor o igual que el máximo y rangos que no se crucen).
-5. **Falta en US12:** su criterio pide el documento de respaldo de cada cambio, y `parameter_changes` no tiene dónde guardarlo (revisado en `develop`, `8542934`). Hay que acordarlo antes de hacer los `PUT`. La fuente del criterio es la copia revisada del capítulo III del informe.
+Solo el administrador: sin token la API responde 401 y a un comprador o un asesor, 403. También responde 401 si la cuenta del token ya no existe o ya no es de administrador. Las rutas siguen la forma `PUT /api/admin/parameters/{key}` del capítulo V del informe (en la copia revisada), con las mismas claves de la tabla y del historial.
+
+| Ruta | Cuerpo (valores de ejemplo) |
+|:--|:--|
+| `PUT /api/admin/parameters/annualEffectiveRate` | `{ "annualEffectiveRate": 0.09, "supportingDocument": "RM N° 001-2026-VIVIENDA" }` |
+| `PUT /api/admin/parameters/goodPayerBonusRanges` | `{ "goodPayerBonusRanges": [ { "minPrice": 0, "maxPrice": 200000, "bonus": 26400 } ], "supportingDocument": "RM N° 001-2026-VIVIENDA" }` |
+
+La respuesta 200 es la misma de `GET /api/parameters`.
+
+### **6.1. Validation Rules**
+
+US09 solo exige rechazar una TEA negativa o igual a cero, y US10 no define reglas para los rangos. Las demás son una propuesta del autor de la tarea, para que el equipo la confirme.
+
+| Dato | Regla |
+|:--|:--|
+| TEA | Mayor que 0 y como máximo 1, la misma regla de `POST /api/simulations`. Así se rechaza un 8.85 escrito como porcentaje. |
+| `supportingDocument` | Obligatorio, de 3 a 300 caracteres (regla del historial de US12). |
+| Cantidad de rangos | De 1 a 10. Se envía la tabla completa, que reemplaza a la anterior. Una lista vacía se rechaza porque quitaría el bono de todas las simulaciones nuevas. |
+| Cada rango | `minPrice` de 0 o más, `maxPrice` mayor que `minPrice`, y `bonus` mayor que 0 y menor que `maxPrice`. |
+| Entre rangos | No se cruzan. Dos pueden compartir un precio límite, que toma el rango menor. Puede haber huecos, que quedan sin bono. Se guardan ordenados por `minPrice`. |
+
+Una petición que incumple una regla recibe 400 con el error en su campo (por ejemplo, `goodPayerBonusRanges[1].bonus`) y no cambia nada.
+
+### **6.2. How a Change Is Saved**
+
+- El valor nuevo, `effective_from` y la entrada del historial (`ParameterChangeLog.Record`) se guardan en el mismo `SaveChangesAsync`, es decir, en una sola transacción. `effective_from` es igual al `changedAt` del historial.
+- El cambio rige desde que se guarda. No se puede programar para una fecha futura.
+- Si el valor guardado tenía una forma incorrecta, un `PUT` válido lo repara y el historial conserva el texto anterior.
+
+### **6.3. Known Limits**
+
+- La TEA guardada todavía no cambia las simulaciones (sección 4).
+- No hay control de concurrencia: si dos cambios del mismo parámetro llegan a la vez, el historial podría mostrar el mismo valor anterior en ambos.
+- Swagger no marca que las rutas de `/api/admin` usan token (el filtro solo lo marca en simulaciones y leads), así que Swagger UI no lo envía al probarlas. Esas rutas en Swagger y Postman son una tarea de otro integrante.
 
 ## **7. Verification**
 
 | Qué | Cómo |
 |:--|:--|
-| Pruebas automáticas | 341 pruebas de .NET (121 del motor, 119 de simulaciones y 101 de la API). Antes de este cambio eran 322. Las de la API usan la base en memoria de EF. |
+| Pruebas automáticas (2026-11-29) | 390 pruebas de .NET (121 del motor, 119 de simulaciones y 150 de la API), con los cambios de `develop` (`70592ca`); 45 son de los `PUT`. Al terminar la tabla y el `GET` (2026-11-27) eran 341, y antes de ellos, 322. Las de la API usan la base en memoria de EF. |
 | Mutaciones | 8 errores deliberados en una copia del repositorio; cada uno debía compilar y hacer fallar una prueba. En la primera ronda se detectaron 7. El que sobrevivió (la API perdía el precio mínimo guardado) mostró que faltaba probar un precio por debajo del rango; se agregó ese caso y ahora se detecta. |
 | Migración | Creada con las mismas operaciones que usa `dotnet ef` (no estaba instalado). El modelo no tiene cambios pendientes. |
 | PostgreSQL 17.5 local y temporal (2026-11-27) | Actualización de una base con 5 migraciones y 19 eventos de prueba (se conservaron) y creación de una base vacía. En ambas quedaron las 8 migraciones y las 2 filas, y `GET /api/parameters` respondió los valores iniciales. En la primera, además: el bono en los límites de cada rango, un cambio de la tabla aplicado sin reiniciar y el rechazo de una clave desconocida y de una fila repetida. |
-| **No verificado** | La base de Render, PostgreSQL 16 (la versión del `docker-compose.yml` y de `render.yaml`) y los clientes (Landing, app y web). |
+| Mutaciones de los `PUT` (2026-11-29) | 16 errores deliberados en una copia del repositorio, sobre las reglas, los permisos y el guardado; cada uno debía compilar y hacer fallar una prueba. Se detectan los 16. Los `PUT` no cambian el modelo de la base, así que no tienen migración. |
+| PostgreSQL 17.5 local y temporal (2026-11-29) | En una base vacía se aplicaron las 9 migraciones. Con un administrador de prueba: sin token 401 y comprador 403; una TEA negativa y dos rangos cruzados, 400 sin cambios; los dos `PUT` válidos, uno con un documento de 300 caracteres, 200. La simulación siguiente usó los rangos nuevos. El historial guardó el valor anterior, el nuevo, el autor y el documento, con la misma fecha que el parámetro. |
+| **No verificado** | La base de Render, PostgreSQL 18 (la versión de `render.yaml`) y los clientes (Landing, app y web). |
