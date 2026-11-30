@@ -1,4 +1,5 @@
 using System.Text.Json;
+using HipoSim.Api.Admin;
 using HipoSim.Api.Data;
 using HipoSim.FinancialEngine;
 using HipoSim.Simulations;
@@ -17,7 +18,11 @@ public static class ParameterKeys
 /// <param name="MinPrice">Lowest property price of the range, included.</param>
 /// <param name="MaxPrice">Highest property price of the range, included. A price shared by two ranges takes the lower one.</param>
 /// <param name="Bonus">Bonus amount in PEN.</param>
-public sealed record GoodPayerBonusRange(double MinPrice, double MaxPrice, double Bonus);
+public sealed record GoodPayerBonusRange(double MinPrice, double MaxPrice, double Bonus)
+{
+    /// <summary>The same range as the engine applies it.</summary>
+    public GoodPayerBonusTier ToTier() => new(MaxPrice, Bonus, MinPrice);
+}
 
 /// <summary>When each value in force started to apply; null if it was never stored and the reference value is used.</summary>
 public sealed record ParameterEffectiveDates(DateTimeOffset? AnnualEffectiveRate, DateTimeOffset? GoodPayerBonusRanges);
@@ -47,7 +52,8 @@ public static class ReferenceParameters
 /// is missing, the reference value is used and a warning is logged. A stored value with a wrong shape is an error:
 /// it never turns into a bonus of zero.
 /// </summary>
-public sealed class AdminParameterStore(HipoSimDbContext database, ILogger<AdminParameterStore> logger) : IBonusTierSource
+public sealed class AdminParameterStore(
+    HipoSimDbContext database, ParameterChangeLog changeLog, ILogger<AdminParameterStore> logger) : IBonusTierSource
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
@@ -70,8 +76,36 @@ public sealed class AdminParameterStore(HipoSimDbContext database, ILogger<Admin
             .Where(p => p.Key == ParameterKeys.GoodPayerBonusRanges)
             .ToListAsync(cancellationToken);
         return Read(rows, ParameterKeys.GoodPayerBonusRanges, ReferenceParameters.GoodPayerBonusRanges).Value
-            .Select(range => new GoodPayerBonusTier(range.MaxPrice, range.Bonus, range.MinPrice))
+            .Select(range => range.ToTier())
             .ToList();
+    }
+
+    /// <summary>
+    /// Replaces the value in force and records the change (US12). One <c>SaveChangesAsync</c> writes both, so neither
+    /// is stored without the other. The new value applies at once. The caller validates the value and the document.
+    /// </summary>
+    public async Task SaveAsync<T>(
+        string key, T value, Guid adminId, string supportingDocument, CancellationToken cancellationToken = default)
+        where T : notnull
+    {
+        var row = await database.AdminParameters.SingleOrDefaultAsync(p => p.Key == key, cancellationToken);
+
+        // The history keeps the stored text as it was, even if it had a wrong shape that this change repairs.
+        JsonElement? previous = null;
+        if (row is null)
+        {
+            row = new AdminParameter { Key = key };
+            database.AdminParameters.Add(row);
+        }
+        else
+        {
+            previous = JsonSerializer.Deserialize<JsonElement>(row.Value);
+        }
+
+        var change = changeLog.Record(key, previous, value, adminId, supportingDocument);
+        row.Value = JsonSerializer.Serialize(value, Json);
+        row.EffectiveFrom = change.ChangedAt;
+        await database.SaveChangesAsync(cancellationToken);
     }
 
     private (T Value, DateTimeOffset? EffectiveFrom) Read<T>(List<AdminParameter> rows, string key, T reference)

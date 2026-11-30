@@ -184,6 +184,49 @@ public class SimulationServiceTests
     }
 
     [Fact]
+    public async Task Preview_WithTheTableInForce_GivesTheFiguresOfCalculateAsyncAndSavesNothing()
+    {
+        var service = CreateService(new SimulationDefaults { MonthlyPropertyInsurance = 20, AdministrativeExpenses = 300 });
+
+        var preview = service.Preview(ContractExample(), BenefitsEngine.ReferenceTiers);
+
+        Assert.Empty(_repository.Records);
+        var response = await service.CalculateAsync(ContractExample(), buyerId: null);
+        Assert.Equal(
+            new SimulationPreview(18_200, response.FinancedAmount, response.MonthlyInstallment), preview);
+    }
+
+    [Fact]
+    public void Preview_UsesTheGivenTableInsteadOfTheOneInForce()
+    {
+        // Round test values, not a bonus table.
+        var preview = CreateService().Preview(ContractExample(), [new GoodPayerBonusTier(300_000, 5_000)]);
+
+        Assert.Equal(5_000, preview.AppliedBonus);
+        Assert.Equal(233_000, preview.FinancedAmount);
+        Assert.Empty(_repository.Records);
+    }
+
+    [Fact]
+    public void Preview_WhenDownPaymentAndBonusLeaveNothingToFinance_HasNoAmounts()
+    {
+        var preview = CreateService().Preview(ContractExample(), [new GoodPayerBonusTier(400_000, 238_000)]);
+
+        Assert.Equal(new SimulationPreview(238_000, null, null), preview);
+    }
+
+    [Fact]
+    public void Preview_WhenRequestIsInvalid_ThrowsWithTheFields()
+    {
+        var request = ContractExample() with { AnnualEffectiveRate = 0 };
+
+        var exception = Assert.Throws<SimulationValidationException>(
+            () => CreateService().Preview(request, BenefitsEngine.ReferenceTiers));
+
+        Assert.Equal(["annualEffectiveRate"], exception.Errors.Keys);
+    }
+
+    [Fact]
     public async Task CalculateAsync_WhenPartialGrace_TheFirstMonthsAreMarkedAndTheLoanStillEndsAtZero()
     {
         var request = ContractExample() with { GraceType = "partial", GracePeriodMonths = 6 };
