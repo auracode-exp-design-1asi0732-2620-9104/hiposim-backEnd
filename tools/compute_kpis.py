@@ -11,6 +11,8 @@ changing code. Only the standard library is used.
 KPI types (each one is an object in the "kpis" list of the configuration):
     count                   events with the given name ("event"); without it, all the events.
     sessions                distinct sessions that have the given event ("event"); without it, all the sessions.
+                            In these two, "event" may be a list of names, for one action that each client names
+                            differently; a session with more than one of them is counted once.
     ratio                   "numerator" / "denominator", the ids of two KPIs defined earlier in the list.
     median_seconds_between  per session, seconds from the first "from" event (default: the first event of the
                             session) to the first "to" event; the median over the sessions that have both.
@@ -80,6 +82,14 @@ def validate_config(config: Any) -> dict:
                 raise ConfigError(f'El KPI "{kpi_id}" necesita "columns.time".')
             if not kpi.get("to"):
                 raise ConfigError(f'El KPI "{kpi_id}" necesita "to" (evento de llegada).')
+        if kind in ("count", "sessions") and "event" in kpi:
+            names = kpi["event"] if isinstance(kpi["event"], list) else [kpi["event"]]
+            if not names or not all(isinstance(name, str) and name for name in names):
+                raise ConfigError(f'El KPI "{kpi_id}" necesita en "event" un nombre o una lista de nombres.')
+        if kind == "median_seconds_between":
+            for key in ("from", "to"):
+                if key in kpi and not isinstance(kpi[key], str):
+                    raise ConfigError(f'El KPI "{kpi_id}" admite un solo nombre de evento en "{key}".')
         if kind == "ratio":
             for side in ("numerator", "denominator"):
                 if kpi.get(side) not in seen:
@@ -119,8 +129,15 @@ def load_events(path: str, columns: dict) -> list[Event]:
     return events
 
 
-def _matching(events: Sequence[Event], name: str | None) -> list[Event]:
-    return [event for event in events if name is None or event.name == name]
+def _as_names(value: str | list[str]) -> list[str]:
+    return [value] if isinstance(value, str) else list(value)
+
+
+def _matching(events: Sequence[Event], wanted: str | list[str] | None) -> list[Event]:
+    if wanted is None:
+        return list(events)
+    names = set(_as_names(wanted))
+    return [event for event in events if event.name in names]
 
 
 def _median_seconds(events: Sequence[Event], start_name: str | None, end_name: str) -> tuple[float | None, int]:
@@ -176,7 +193,7 @@ def configured_event_names(config: dict) -> set[str]:
     for kpi in config["kpis"]:
         for key in ("event", "from", "to"):
             if kpi.get(key):
-                names.add(kpi[key])
+                names.update(_as_names(kpi[key]))
     return names
 
 
