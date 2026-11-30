@@ -7,6 +7,7 @@ using HipoSim.Api.Contact;
 using HipoSim.Api.Events;
 using HipoSim.Api.Data;
 using HipoSim.Api.Options;
+using HipoSim.Api.Parameters;
 using HipoSim.Api.Swagger;
 using HipoSim.Simulations;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -36,6 +37,9 @@ builder.Services.AddScoped<HipoSim.Api.Admin.ParameterChangeLog>();
 builder.Services.AddSingleton<JwtTokenService>();
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<ISimulationRepository, EfSimulationRepository>();
+// The financial parameters of the administrator (US09, US10): the engine reads them from the database.
+builder.Services.AddScoped<AdminParameterStore>();
+builder.Services.AddScoped<IBonusTierSource>(services => services.GetRequiredService<AdminParameterStore>());
 builder.Services.AddSimulations(builder.Configuration); // Preserves Franco's existing TS06 engine/controller.
 builder.Services.AddControllers();
 builder.Services.AddProblemDetails();
