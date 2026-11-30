@@ -92,6 +92,40 @@ public sealed class ApiHttpTests
         Assert.True(responses.TryGetProperty("404", out _));
     }
 
+    [Theory]
+    [InlineData("/api/admin/me", new[] { "200", "401", "403" })]
+    [InlineData("/api/admin/parameters/history", new[] { "200", "400", "401", "403" })]
+    public async Task Swagger_document_describes_the_admin_routes(string path, string[] statuses)
+    {
+        using var factory = new TestApiFactory();
+        using var client = factory
+            .WithWebHostBuilder(builder => builder.UseSetting("Swagger:Enabled", "true"))
+            .CreateClient();
+
+        var response = await client.GetAsync("/swagger/v1/swagger.json");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var operation = document.RootElement.GetProperty("paths").GetProperty(path).GetProperty("get");
+        Assert.Equal("Admin", operation.GetProperty("tags")[0].GetString());
+        Assert.True(operation.GetProperty("security")[0].TryGetProperty("bearerAuth", out _));
+        var responses = operation.GetProperty("responses");
+        foreach (var status in statuses)
+            Assert.False(string.IsNullOrWhiteSpace(responses.GetProperty(status).GetProperty("description").GetString()));
+
+        var example = responses.GetProperty("200").GetProperty("content").GetProperty("application/json").GetProperty("example");
+        if (path == "/api/admin/me")
+        {
+            Assert.Equal("admin", example.GetProperty("role").GetString());
+        }
+        else
+        {
+            Assert.Equal("annualEffectiveRate", example[0].GetProperty("parameterKey").GetString());
+            var problem = responses.GetProperty("400").GetProperty("content").GetProperty("application/problem+json").GetProperty("example");
+            Assert.True(problem.GetProperty("errors").TryGetProperty("limit", out _));
+        }
+    }
+
     [Fact]
     public async Task Root_is_not_found_when_swagger_is_disabled()
     {

@@ -8,6 +8,7 @@ namespace HipoSim.Api.Admin;
 /// <summary>History of the financial parameters (US12). Only the platform administrator can read it.</summary>
 [Authorize(Roles = Roles.Admin)]
 [Route("api/admin/parameters/history")]
+[Tags("Admin")]
 public sealed class ParameterHistoryController(ParameterChangeLog history) : ControllerBase
 {
     /// <summary>List the changes of the financial parameters (US12)</summary>
