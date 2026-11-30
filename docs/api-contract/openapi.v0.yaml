@@ -7,7 +7,7 @@ info:
     Scope: health, authentication, the simulation endpoint and its PDF report (TS03, TS06, TS07, US01, US02, US04, US05, US13, US22, US26).
     It also lists the agencies a buyer can send a simulation to (`GET /api/agencies`, US21), returns the
     financial parameters in force (`GET /api/parameters`) and lets the administrator save them
-    (`PUT /api/admin/parameters/{key}`, US09 and US10).
+    (`PUT /api/admin/parameters/{key}`, US09 and US10) and preview a change (`POST /api/admin/parameters/preview`, US11).
     Leads (TS08, `/api/leads`) are not in this version.
 
     **Conventions**
@@ -858,6 +858,62 @@ paths:
           description: Missing, invalid or expired token, or an account that is no longer an administrator.
         "403":
           description: The token belongs to a buyer or an advisor.
+  /api/admin/parameters/preview:
+    post:
+      tags: [Admin]
+      operationId: previewParameters
+      summary: Preview a change before publishing it (US11)
+      description: |
+        Calculates a standard simulation twice: with the values in force and with the ones in the request. The standard
+        simulation is a property of 280000 with a down payment of 42000, 240 months, no grace period and the Bono del
+        Buen Pagador requested. Send `annualEffectiveRate`, `goodPayerBonusRanges` or both; each one follows the rules
+        of its `PUT`, and the one that is not sent keeps the value in force. No supporting document is needed.
+        Nothing is saved: no parameter, history entry or simulation. `monthlyInstallment` is capital plus interest,
+        without insurance. When the down payment and the bonus cover the whole price, `financedAmount` and
+        `monthlyInstallment` are null, which usually means a mistyped amount.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ParameterPreviewRequest"
+            example:
+              annualEffectiveRate: 0.09
+      responses:
+        "200":
+          description: The standard simulation with the current and the proposed values.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ParameterPreviewResponse"
+              example:
+                standardSimulation:
+                  propertyPrice: 280000
+                  downPayment: 42000
+                  termInMonths: 240
+                  applyGoodPayerBonus: true
+                current:
+                  annualEffectiveRate: 0.0885
+                  goodPayerBonus: 18200
+                  financedAmount: 219800
+                  monthlyInstallment: 1908.88
+                proposed:
+                  annualEffectiveRate: 0.09
+                  goodPayerBonus: 18200
+                  financedAmount: 219800
+                  monthlyInstallment: 1928.22
+        "400":
+          description: No value was sent, or one of them breaks a rule of its `PUT`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ValidationProblemDetails"
+        "401":
+          description: Missing, invalid or expired token, or an account that is no longer an administrator.
+        "403":
+          description: The token belongs to a buyer or an advisor.
   /api/admin/parameters/history:
     get:
       tags: [Admin]
@@ -1169,6 +1225,53 @@ components:
           minLength: 3
           maxLength: 300
           description: Document that backs the change, such as a resolution number or its link.
+    ParameterPreviewRequest:
+      type: object
+      description: At least one of the two values.
+      minProperties: 1
+      properties:
+        annualEffectiveRate:
+          type: number
+          minimum: 0
+          exclusiveMinimum: true
+          maximum: 1
+          description: TEA to try. Omit it to keep the one in force.
+        goodPayerBonusRanges:
+          type: array
+          minItems: 1
+          maxItems: 10
+          description: Whole bonus table to try. Omit it to keep the one in force.
+          items:
+            $ref: "#/components/schemas/GoodPayerBonusRange"
+    StandardSimulation:
+      type: object
+      required: [propertyPrice, downPayment, termInMonths, applyGoodPayerBonus]
+      properties:
+        propertyPrice: { type: number }
+        downPayment: { type: number }
+        termInMonths: { type: integer }
+        applyGoodPayerBonus: { type: boolean }
+    PreviewResult:
+      type: object
+      required: [annualEffectiveRate, goodPayerBonus, financedAmount, monthlyInstallment]
+      properties:
+        annualEffectiveRate: { type: number }
+        goodPayerBonus: { type: number, description: 0 when the standard price is outside every range. }
+        financedAmount: { type: number, nullable: true, description: Null when there is nothing to finance. }
+        monthlyInstallment:
+          type: number
+          nullable: true
+          description: Capital plus interest, without insurance. Null when there is nothing to finance.
+    ParameterPreviewResponse:
+      type: object
+      required: [standardSimulation, current, proposed]
+      properties:
+        standardSimulation:
+          $ref: "#/components/schemas/StandardSimulation"
+        current:
+          $ref: "#/components/schemas/PreviewResult"
+        proposed:
+          $ref: "#/components/schemas/PreviewResult"
     ParametersResponse:
       type: object
       required: [annualEffectiveRate, goodPayerBonusRanges, effectiveFrom]

@@ -18,7 +18,11 @@ public static class ParameterKeys
 /// <param name="MinPrice">Lowest property price of the range, included.</param>
 /// <param name="MaxPrice">Highest property price of the range, included. A price shared by two ranges takes the lower one.</param>
 /// <param name="Bonus">Bonus amount in PEN.</param>
-public sealed record GoodPayerBonusRange(double MinPrice, double MaxPrice, double Bonus);
+public sealed record GoodPayerBonusRange(double MinPrice, double MaxPrice, double Bonus)
+{
+    /// <summary>The same range as the engine applies it.</summary>
+    public GoodPayerBonusTier ToTier() => new(MaxPrice, Bonus, MinPrice);
+}
 
 /// <summary>When each value in force started to apply; null if it was never stored and the reference value is used.</summary>
 public sealed record ParameterEffectiveDates(DateTimeOffset? AnnualEffectiveRate, DateTimeOffset? GoodPayerBonusRanges);
@@ -72,7 +76,7 @@ public sealed class AdminParameterStore(
             .Where(p => p.Key == ParameterKeys.GoodPayerBonusRanges)
             .ToListAsync(cancellationToken);
         return Read(rows, ParameterKeys.GoodPayerBonusRanges, ReferenceParameters.GoodPayerBonusRanges).Value
-            .Select(range => new GoodPayerBonusTier(range.MaxPrice, range.Bonus, range.MinPrice))
+            .Select(range => range.ToTier())
             .ToList();
     }
 

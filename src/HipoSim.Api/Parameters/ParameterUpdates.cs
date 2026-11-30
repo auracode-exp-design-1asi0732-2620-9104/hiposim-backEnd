@@ -32,12 +32,10 @@ public static class ParameterRules
     {
         var errors = new Dictionary<string, string[]>();
 
-        // The same limits POST /api/simulations applies to the rate, so a saved TEA can always be simulated.
         if (request.AnnualEffectiveRate is not { } rate)
             errors["annualEffectiveRate"] = ["The annualEffectiveRate field is required."];
-        else if (!double.IsFinite(rate) || rate <= 0 || rate > 1)
-            errors["annualEffectiveRate"] =
-                ["The annualEffectiveRate must be a fraction greater than 0 and at most 1 (0.085 means 8.5%)."];
+        else
+            CheckRate(rate, errors);
 
         CheckSupportingDocument(request.SupportingDocument, errors);
         return errors;
@@ -49,6 +47,40 @@ public static class ParameterRules
         CheckRanges(request.GoodPayerBonusRanges, errors);
         CheckSupportingDocument(request.SupportingDocument, errors);
         return errors;
+    }
+
+    /// <summary>A preview (US11) accepts exactly the values that could be saved afterwards.</summary>
+    public static Dictionary<string, string[]> Validate(ParameterPreviewRequest request)
+    {
+        var errors = new Dictionary<string, string[]>();
+        if (request.AnnualEffectiveRate is null && request.GoodPayerBonusRanges is null)
+        {
+            const string Message = "Send annualEffectiveRate, goodPayerBonusRanges or both.";
+            errors["annualEffectiveRate"] = [Message];
+            errors["goodPayerBonusRanges"] = [Message];
+            return errors;
+        }
+
+        if (request.AnnualEffectiveRate is { } rate)
+            CheckRate(rate, errors);
+        if (request.GoodPayerBonusRanges is { } ranges)
+            CheckRanges(ranges, errors);
+        return errors;
+    }
+
+    /// <summary>The table as it is stored: sorted by minimum price. Only for ranges that passed validation.</summary>
+    public static IReadOnlyList<GoodPayerBonusRange> ToRanges(IReadOnlyList<GoodPayerBonusRangeRequest?> ranges) =>
+        ranges
+            .Select(range => new GoodPayerBonusRange(range!.MinPrice!.Value, range.MaxPrice!.Value, range.Bonus!.Value))
+            .OrderBy(range => range.MinPrice)
+            .ToList();
+
+    // The same limits POST /api/simulations applies to the rate, so a saved TEA can always be simulated.
+    private static void CheckRate(double rate, Dictionary<string, string[]> errors)
+    {
+        if (!double.IsFinite(rate) || rate <= 0 || rate > 1)
+            errors["annualEffectiveRate"] =
+                ["The annualEffectiveRate must be a fraction greater than 0 and at most 1 (0.085 means 8.5%)."];
     }
 
     private static void CheckSupportingDocument(string? document, Dictionary<string, string[]> errors)
