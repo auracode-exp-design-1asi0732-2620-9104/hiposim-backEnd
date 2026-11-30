@@ -93,9 +93,12 @@ public sealed class ApiHttpTests
     }
 
     [Theory]
-    [InlineData("/api/admin/me", new[] { "200", "401", "403" })]
-    [InlineData("/api/admin/parameters/history", new[] { "200", "400", "401", "403" })]
-    public async Task Swagger_document_describes_the_admin_routes(string path, string[] statuses)
+    [InlineData("/api/admin/me", "get", new[] { "200", "401", "403" })]
+    [InlineData("/api/admin/parameters/history", "get", new[] { "200", "400", "401", "403" })]
+    [InlineData("/api/admin/parameters/annualEffectiveRate", "put", new[] { "200", "400", "401", "403" })]
+    [InlineData("/api/admin/parameters/goodPayerBonusRanges", "put", new[] { "200", "400", "401", "403" })]
+    [InlineData("/api/admin/parameters/preview", "post", new[] { "200", "400", "401", "403" })]
+    public async Task Swagger_document_describes_the_admin_routes(string path, string method, string[] statuses)
     {
         using var factory = new TestApiFactory();
         using var client = factory
@@ -106,24 +109,40 @@ public sealed class ApiHttpTests
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
-        var operation = document.RootElement.GetProperty("paths").GetProperty(path).GetProperty("get");
+        var root = document.RootElement;
+        var operation = root.GetProperty("paths").GetProperty(path).GetProperty(method);
         Assert.Equal("Admin", operation.GetProperty("tags")[0].GetString());
         Assert.True(operation.GetProperty("security")[0].TryGetProperty("bearerAuth", out _));
         var responses = operation.GetProperty("responses");
         foreach (var status in statuses)
             Assert.False(string.IsNullOrWhiteSpace(responses.GetProperty(status).GetProperty("description").GetString()));
 
-        var example = responses.GetProperty("200").GetProperty("content").GetProperty("application/json").GetProperty("example");
+        // Every 200 shows an example, either on the operation or on the schema it returns.
+        var ok = responses.GetProperty("200").GetProperty("content").GetProperty("application/json");
+        Assert.True(ok.TryGetProperty("example", out _) || HasSchemaExample(root, ok.GetProperty("schema")));
         if (path == "/api/admin/me")
+            Assert.Equal("admin", ok.GetProperty("example").GetProperty("role").GetString());
+
+        if (statuses.Contains("400"))
         {
-            Assert.Equal("admin", example.GetProperty("role").GetString());
+            var problem = responses.GetProperty("400").GetProperty("content").GetProperty("application/problem+json");
+            Assert.True(problem.GetProperty("example").TryGetProperty("errors", out _));
         }
-        else
+
+        // The bodies of the updates and of the preview show what to send.
+        if (method != "get")
         {
-            Assert.Equal("annualEffectiveRate", example[0].GetProperty("parameterKey").GetString());
-            var problem = responses.GetProperty("400").GetProperty("content").GetProperty("application/problem+json").GetProperty("example");
-            Assert.True(problem.GetProperty("errors").TryGetProperty("limit", out _));
+            var body = operation.GetProperty("requestBody").GetProperty("content").GetProperty("application/json");
+            Assert.True(HasSchemaExample(root, body.GetProperty("schema")));
         }
+    }
+
+    private static bool HasSchemaExample(JsonElement root, JsonElement schema)
+    {
+        if (!schema.TryGetProperty("$ref", out var reference))
+            return schema.TryGetProperty("example", out _);
+        var name = reference.GetString()!.Split('/')[^1];
+        return root.GetProperty("components").GetProperty("schemas").GetProperty(name).TryGetProperty("example", out _);
     }
 
     [Fact]

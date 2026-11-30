@@ -17,6 +17,7 @@ namespace HipoSim.Api.Parameters;
 [ApiController]
 [Authorize(Roles = Roles.Admin)]
 [Route("api/admin/parameters")]
+[Tags("Admin")]
 public sealed class AdminParametersController(
     AdminParameterStore parameters, HipoSimDbContext database, ISimulationService simulations) : ControllerBase
 {
