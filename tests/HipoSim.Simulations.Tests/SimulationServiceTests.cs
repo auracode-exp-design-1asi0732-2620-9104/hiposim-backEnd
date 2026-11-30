@@ -18,9 +18,10 @@ public class SimulationServiceTests
         StartDate = new DateOnly(2026, 10, 1),
     };
 
-    private SimulationService CreateService(SimulationDefaults? defaults = null, DateTimeOffset? now = null) => new(
+    private SimulationService CreateService(
+        SimulationDefaults? defaults = null, DateTimeOffset? now = null, IBonusTierSource? tiers = null) => new(
         new SimulationRequestValidator(),
-        new BenefitsEngine(),
+        tiers ?? new ReferenceBonusTierSource(),
         new FinancialEngine.FinancialEngine(),
         Options.Create(defaults ?? new SimulationDefaults()),
         _repository,
@@ -80,6 +81,33 @@ public class SimulationServiceTests
         Assert.Equal(360_000, response.FinancedAmount);
         Assert.False(response.Benefit.Eligible);
         Assert.Equal(0, response.Benefit.AppliedAmount);
+    }
+
+    /// <summary>A bonus table that can change between two simulations, like the one an administrator edits.</summary>
+    private sealed class ChangingTierSource : IBonusTierSource
+    {
+        public IReadOnlyList<GoodPayerBonusTier> Tiers { get; set; } = [];
+
+        public Task<IReadOnlyList<GoodPayerBonusTier>> GetCurrentAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult(Tiers);
+    }
+
+    [Fact]
+    public async Task CalculateAsync_ReadsTheBonusTableOnEverySimulation()
+    {
+        var source = new ChangingTierSource { Tiers = [new GoodPayerBonusTier(MaxPropertyPrice: 500_000, Amount: 5_000)] };
+        var service = CreateService(tiers: source);
+
+        var first = await service.CalculateAsync(ContractExample(), buyerId: null);
+        source.Tiers = [new GoodPayerBonusTier(MaxPropertyPrice: 500_000, Amount: 7_000)];
+        var second = await service.CalculateAsync(ContractExample(), buyerId: null);
+        source.Tiers = [];
+        var third = await service.CalculateAsync(ContractExample(), buyerId: null);
+
+        Assert.Equal((5_000d, 233_000d), (first.Benefit.AppliedAmount, first.FinancedAmount));
+        Assert.Equal((7_000d, 231_000d), (second.Benefit.AppliedAmount, second.FinancedAmount));
+        Assert.Equal((false, 238_000d), (third.Benefit.Eligible, third.FinancedAmount));
+        Assert.Equal(7_000, _repository.Records[1].Input.BenefitAmount);
     }
 
     [Fact]
@@ -153,6 +181,49 @@ public class SimulationServiceTests
 
         Assert.Equal(["The down payment and the bonus leave nothing to finance."], exception.Errors["downPayment"]);
         Assert.Empty(_repository.Records);
+    }
+
+    [Fact]
+    public async Task Preview_WithTheTableInForce_GivesTheFiguresOfCalculateAsyncAndSavesNothing()
+    {
+        var service = CreateService(new SimulationDefaults { MonthlyPropertyInsurance = 20, AdministrativeExpenses = 300 });
+
+        var preview = service.Preview(ContractExample(), BenefitsEngine.ReferenceTiers);
+
+        Assert.Empty(_repository.Records);
+        var response = await service.CalculateAsync(ContractExample(), buyerId: null);
+        Assert.Equal(
+            new SimulationPreview(18_200, response.FinancedAmount, response.MonthlyInstallment), preview);
+    }
+
+    [Fact]
+    public void Preview_UsesTheGivenTableInsteadOfTheOneInForce()
+    {
+        // Round test values, not a bonus table.
+        var preview = CreateService().Preview(ContractExample(), [new GoodPayerBonusTier(300_000, 5_000)]);
+
+        Assert.Equal(5_000, preview.AppliedBonus);
+        Assert.Equal(233_000, preview.FinancedAmount);
+        Assert.Empty(_repository.Records);
+    }
+
+    [Fact]
+    public void Preview_WhenDownPaymentAndBonusLeaveNothingToFinance_HasNoAmounts()
+    {
+        var preview = CreateService().Preview(ContractExample(), [new GoodPayerBonusTier(400_000, 238_000)]);
+
+        Assert.Equal(new SimulationPreview(238_000, null, null), preview);
+    }
+
+    [Fact]
+    public void Preview_WhenRequestIsInvalid_ThrowsWithTheFields()
+    {
+        var request = ContractExample() with { AnnualEffectiveRate = 0 };
+
+        var exception = Assert.Throws<SimulationValidationException>(
+            () => CreateService().Preview(request, BenefitsEngine.ReferenceTiers));
+
+        Assert.Equal(["annualEffectiveRate"], exception.Errors.Keys);
     }
 
     [Fact]

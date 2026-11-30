@@ -1,4 +1,4 @@
-"""Tests for tools/export_usage_events.py and tools/compute_kpis.py (EXP2).
+"""Tests for tools/export_usage_events.py, tools/compute_kpis.py and tools/send_local_test_events.py (EXP2).
 
 All the data in this file is SYNTHETIC test data written for the tests; none of it comes from real users or from
 the real usage_events table.
@@ -22,6 +22,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import compute_kpis as kpis  # noqa: E402
 import export_usage_events as exporter  # noqa: E402
+import send_local_test_events as sender  # noqa: E402
 
 LIMA = dt.timezone(dt.timedelta(hours=-5))
 
@@ -253,6 +254,94 @@ class KpiTests(unittest.TestCase):
         self.assertAlmostEqual(1 / 3, results["conversion"].value)
         self.assertEqual(2, results["pdfs"].value)
 
+    def test_a_list_of_event_names_counts_all_of_them_and_each_session_once(self):
+        events = [
+            event("contact", "s1", "2026-11-08T10:00:00Z"),
+            event("lead", "s2", "2026-11-08T10:00:00Z"),
+            event("contact", "s3", "2026-11-08T10:00:00Z"),
+            event("lead", "s3", "2026-11-08T10:00:05Z"),
+            event("other", "s4", "2026-11-08T10:00:00Z"),
+        ]
+        spec = [
+            {"id": "events", "type": "count", "event": ["contact", "lead"]},
+            {"id": "sessions", "type": "sessions", "event": ["contact", "lead"]},
+        ]
+
+        results = kpis.compute(spec, events)
+
+        self.assertEqual(4, results["events"].value)
+        self.assertEqual(3, results["sessions"].value)
+        self.assertEqual({"contact", "lead"}, kpis.configured_event_names({"kpis": spec}))
+
+    def test_event_lists_that_would_silently_count_nothing_are_rejected(self):
+        cases = {
+            "empty list": {"id": "a", "type": "count", "event": []},
+            "empty name": {"id": "a", "type": "sessions", "event": ""},
+            "not a text": {"id": "a", "type": "sessions", "event": ["lead", 5]},
+            "list in to": {"id": "a", "type": "median_seconds_between", "to": ["lead"]},
+            "list in from": {"id": "a", "type": "median_seconds_between", "from": ["lead"], "to": "pdf"},
+        }
+        for name, kpi in cases.items():
+            with self.subTest(name), self.assertRaises(kpis.ConfigError):
+                kpis.validate_config({"columns": COLUMNS, "kpis": [kpi]})
+
+    def test_the_real_configuration_counts_the_contact_of_the_landing_and_of_the_app(self):
+        path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "kpi_config.json")
+        with open(path, encoding="utf-8") as handle:
+            config = kpis.validate_config(json.load(handle))
+        events = [
+            event("contact_message_sent", "s1", "2026-11-08T10:00:00Z", "landing"),
+            event("lead_sent", "s2", "2026-11-08T10:00:00Z", "mobile"),
+        ]
+
+        table = dict(kpis.compute_by_group(config, events))
+
+        self.assertEqual(2, table["Total"]["sessions_with_contact"].value)
+        self.assertEqual(1, table["landing"]["sessions_with_contact"].value)
+        self.assertEqual(1, table["mobile"]["sessions_with_contact"].value)
+
+    def test_also_with_counts_only_the_sessions_that_have_both_events(self):
+        events = [
+            event("start", "s1", "2026-11-08T10:00:00Z"),
+            event("done", "s1", "2026-11-08T10:00:10Z"),
+            event("done", "s1", "2026-11-08T10:00:20Z"),
+            event("start", "s2", "2026-11-08T10:00:00Z"),  # abandoned
+            event("done", "s3", "2026-11-08T10:00:00Z"),  # its start is not in the data
+            event("done", "s4", "2026-11-08T10:00:00Z"),
+            event("retry", "s4", "2026-11-08T10:00:30Z"),  # the order does not matter
+        ]
+        spec = [
+            {"id": "one_name", "type": "sessions", "event": "done", "also_with": "start"},
+            {"id": "list", "type": "sessions", "event": "done", "also_with": ["start", "retry"]},
+        ]
+
+        results = kpis.compute(spec, events)
+
+        self.assertEqual(1, results["one_name"].value)
+        self.assertEqual(2, results["list"].value)
+        self.assertEqual({"done", "start", "retry"}, kpis.configured_event_names({"kpis": spec}))
+
+    def test_the_real_completion_rate_is_per_session_and_cannot_go_over_100(self):
+        path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "kpi_config.json")
+        with open(path, encoding="utf-8") as handle:
+            config = kpis.validate_config(json.load(handle))
+        events = [
+            # One start and two completions: the app sends one start for each form.
+            event("simulation_started", "m1", "2026-11-08T10:00:00Z", "mobile"),
+            event("simulation_completed", "m1", "2026-11-08T10:00:10Z", "mobile"),
+            event("simulation_completed", "m1", "2026-11-08T10:00:20Z", "mobile"),
+            # One abandoned session, and one whose start is not in the data.
+            event("simulation_started", "l1", "2026-11-08T10:00:00Z", "landing"),
+            event("simulation_completed", "l2", "2026-11-08T10:00:00Z", "landing"),
+        ]
+
+        table = dict(kpis.compute_by_group(config, events))
+
+        rates = {group: (r["completion_rate"].numerator, r["completion_rate"].denominator)
+                 for group, r in table.items()}
+        self.assertEqual({"Total": (1, 2), "landing": (0, 1), "mobile": (1, 1)}, rates)
+        self.assertEqual(0.5, table["Total"]["completion_rate"].value)
+
     def test_median_time_to_first_completed_simulation(self):
         results = kpis.compute(KPI_LIST, EVENTS)
 
@@ -357,6 +446,14 @@ class KpiTests(unittest.TestCase):
             "median without to": {"columns": COLUMNS, "kpis": [{"id": "a", "type": "median_seconds_between"}]},
             "ratio before its parts": {"columns": COLUMNS,
                                        "kpis": [{"id": "r", "type": "ratio", "numerator": "n", "denominator": "d"}]},
+            "also_with in a count": {"columns": COLUMNS,
+                                     "kpis": [{"id": "a", "type": "count", "event": "x", "also_with": "y"}]},
+            "also_with in a median": {"columns": COLUMNS, "kpis": [
+                {"id": "a", "type": "median_seconds_between", "to": "x", "also_with": "y"}]},
+            "also_with without event": {"columns": COLUMNS,
+                                        "kpis": [{"id": "a", "type": "sessions", "also_with": "y"}]},
+            "also_with empty list": {"columns": COLUMNS,
+                                     "kpis": [{"id": "a", "type": "sessions", "event": "x", "also_with": []}]},
         }
         for name, config in cases.items():
             with self.subTest(name), self.assertRaises(kpis.ConfigError):
@@ -480,6 +577,43 @@ class KpiCommandLineTests(unittest.TestCase):
         code, _, stderr = self.run_main()
         self.assertEqual(2, code)
         self.assertIn("Error:", stderr)
+
+
+class LocalSenderTests(unittest.TestCase):
+    def test_only_urls_of_this_computer_are_accepted(self):
+        for url in ("http://127.0.0.1:5050", "http://localhost:5000/", "http://[::1]:5000"):
+            self.assertEqual(url.rstrip("/"), sender.local_url(url))
+
+    def test_remote_and_lookalike_urls_are_rejected_before_sending(self):
+        for url in ("https://hiposim-api.example.test", "http://localhost.example.test",
+                    "http://127.0.0.1.example.test", "http://localhost@example.test",
+                    "http://user@localhost:5000", "localhost:5000", "ftp://localhost"):
+            with self.subTest(url), mock.patch.object(sender, "send") as send, \
+                    contextlib.redirect_stderr(io.StringIO()):
+                with self.assertRaises(SystemExit) as raised:
+                    sender.main(["--url", url])
+                self.assertEqual(2, raised.exception.code)
+                send.assert_not_called()
+
+    def test_every_session_is_marked_as_a_test_and_the_times_come_from_the_server(self):
+        clock = [dt.datetime(2026, 11, 8, 10, tzinfo=dt.timezone.utc)]
+        bodies = []
+
+        def post(_, body):
+            bodies.append(body)
+            received = clock[0]
+            clock[0] += dt.timedelta(seconds=1)  # every request takes one second on the fake server
+            return {"receivedAt": received.isoformat()}
+
+        def pause(seconds):
+            clock[0] += dt.timedelta(seconds=seconds)
+
+        sent, seconds = sender.send("http://127.0.0.1:1", "abc12345", post=post, pause=pause)
+
+        self.assertEqual(19, sent)
+        self.assertEqual({"L1": 5.0, "M1": 3.0, "M2": 4.0}, seconds)  # M2: its first result, not the third
+        for body in bodies:
+            self.assertRegex(body["sessionId"], r"^localtest-abc12345-[LM][123]$")
 
 
 if __name__ == "__main__":

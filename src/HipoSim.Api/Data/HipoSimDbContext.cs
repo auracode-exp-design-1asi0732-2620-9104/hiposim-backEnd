@@ -14,9 +14,23 @@ public sealed class HipoSimDbContext(DbContextOptions<HipoSimDbContext> options)
     public DbSet<UsageEvent> UsageEvents => Set<UsageEvent>();
     public DbSet<Scenario> Scenarios => Set<Scenario>();
     public DbSet<ParameterChange> ParameterChanges => Set<ParameterChange>();
+    public DbSet<AdminParameter> AdminParameters => Set<AdminParameter>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        // The starting rows are inserted by the migration, not with HasData: a later migration must never
+        // overwrite a value that an administrator saved.
+        modelBuilder.Entity<AdminParameter>(entity =>
+        {
+            entity.ToTable("admin_parameters");
+            entity.HasKey(p => p.Key);
+            entity.Property(p => p.Key).HasColumnName("key").HasMaxLength(60);
+            entity.Property(p => p.Value).HasColumnName("value").HasColumnType("jsonb").IsRequired();
+            entity.Property(p => p.EffectiveFrom).HasColumnName("effective_from").IsRequired();
+            entity.ToTable(table => table.HasCheckConstraint(
+                "ck_admin_parameters_key", "key IN ('annualEffectiveRate', 'goodPayerBonusRanges')"));
+        });
+
         modelBuilder.Entity<Agency>(entity =>
         {
             entity.ToTable("agencies");

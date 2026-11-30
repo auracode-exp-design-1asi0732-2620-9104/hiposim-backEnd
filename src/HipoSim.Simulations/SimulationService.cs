@@ -7,12 +7,25 @@ public interface ISimulationService
 {
     /// <exception cref="SimulationValidationException">The request breaks a validation rule.</exception>
     Task<SimulationResponse> CalculateAsync(SimulationRequest request, Guid? buyerId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// The calculation of <see cref="CalculateAsync"/> with a given bonus table instead of the one in force. Nothing
+    /// is saved, so the administrator can see the effect of a change before publishing it (US11).
+    /// </summary>
+    /// <exception cref="SimulationValidationException">The request breaks a validation rule.</exception>
+    SimulationPreview Preview(SimulationRequest request, IReadOnlyList<GoodPayerBonusTier> bonusTiers);
 }
+
+/// <summary>Result of <see cref="ISimulationService.Preview"/>.</summary>
+/// <param name="AppliedBonus">Bonus subtracted from the financed amount.</param>
+/// <param name="FinancedAmount">Null when the down payment and the bonus leave nothing to finance.</param>
+/// <param name="MonthlyInstallment">Capital plus interest, without insurance. Null when there is nothing to finance.</param>
+public sealed record SimulationPreview(double AppliedBonus, double? FinancedAmount, double? MonthlyInstallment);
 
 /// <summary>Validates the request, applies the bonus, runs the financial engine and persists the result.</summary>
 public sealed class SimulationService(
     SimulationRequestValidator validator,
-    BenefitsEngine benefitsEngine,
+    IBonusTierSource bonusTierSource,
     FinancialEngine.FinancialEngine financialEngine,
     IOptions<SimulationDefaults> defaults,
     ISimulationRepository repository,
@@ -23,17 +36,10 @@ public sealed class SimulationService(
         Guid? buyerId,
         CancellationToken cancellationToken = default)
     {
-        var validation = validator.Validate(request);
-        if (validation.Value is not { } validated)
-        {
-            throw new SimulationValidationException(validation.Errors);
-        }
-
-        var assumptions = defaults.Value;
-        var benefit = benefitsEngine.EvaluateGoodPayerBonus(validated.PropertyPrice, validated.ApplyGoodPayerBonus);
-
-        var toFinance = Math.Round(validated.PropertyPrice - validated.DownPayment - benefit.AppliedAmount, 2);
-        if (toFinance <= 0)
+        var validated = Validate(request);
+        var tiers = await bonusTierSource.GetCurrentAsync(cancellationToken);
+        var (benefit, input) = Prepare(validated, tiers);
+        if (input is null)
         {
             throw new SimulationValidationException(new Dictionary<string, string[]>
             {
@@ -41,21 +47,7 @@ public sealed class SimulationService(
             });
         }
 
-        var input = new LoanSimulationInput(
-            PropertyPrice: validated.PropertyPrice,
-            DownPayment: validated.DownPayment,
-            RateType: RateType.Effective,
-            AnnualRate: validated.AnnualEffectiveRate,
-            TermInMonths: validated.TermInMonths,
-            StartDate: validated.StartDate ?? TodayInLima(),
-            GraceType: validated.GraceType,
-            GraceMonths: validated.GracePeriodMonths,
-            BenefitAmount: benefit.AppliedAmount,
-            MonthlyPropertyInsurance: assumptions.MonthlyPropertyInsurance,
-            MonthlyCreditLifeInsurance: assumptions.MonthlyCreditLifeInsurance,
-            AdministrativeExpenses: assumptions.AdministrativeExpenses,
-            AnnualDiscountRate: assumptions.AnnualDiscountRate);
-
+        var assumptions = defaults.Value;
         var result = financialEngine.Simulate(input);
         var summary = result.Summary;
 
@@ -101,6 +93,54 @@ public sealed class SimulationService(
             cancellationToken);
 
         return response;
+    }
+
+    public SimulationPreview Preview(SimulationRequest request, IReadOnlyList<GoodPayerBonusTier> bonusTiers)
+    {
+        var (benefit, input) = Prepare(Validate(request), bonusTiers);
+        if (input is null)
+        {
+            return new SimulationPreview(benefit.AppliedAmount, FinancedAmount: null, MonthlyInstallment: null);
+        }
+
+        var summary = financialEngine.Simulate(input).Summary;
+        return new SimulationPreview(benefit.AppliedAmount, summary.FinancedAmount, summary.RegularInstallment);
+    }
+
+    private ValidatedSimulation Validate(SimulationRequest request)
+    {
+        var validation = validator.Validate(request);
+        return validation.Value ?? throw new SimulationValidationException(validation.Errors);
+    }
+
+    // What the engine receives for a request and a bonus table. It is null when nothing is left to finance.
+    private (BenefitResult Benefit, LoanSimulationInput? Input) Prepare(
+        ValidatedSimulation validated, IReadOnlyList<GoodPayerBonusTier> bonusTiers)
+    {
+        var benefit = new BenefitsEngine(bonusTiers)
+            .EvaluateGoodPayerBonus(validated.PropertyPrice, validated.ApplyGoodPayerBonus);
+
+        var toFinance = Math.Round(validated.PropertyPrice - validated.DownPayment - benefit.AppliedAmount, 2);
+        if (toFinance <= 0)
+        {
+            return (benefit, null);
+        }
+
+        var assumptions = defaults.Value;
+        return (benefit, new LoanSimulationInput(
+            PropertyPrice: validated.PropertyPrice,
+            DownPayment: validated.DownPayment,
+            RateType: RateType.Effective,
+            AnnualRate: validated.AnnualEffectiveRate,
+            TermInMonths: validated.TermInMonths,
+            StartDate: validated.StartDate ?? TodayInLima(),
+            GraceType: validated.GraceType,
+            GraceMonths: validated.GracePeriodMonths,
+            BenefitAmount: benefit.AppliedAmount,
+            MonthlyPropertyInsurance: assumptions.MonthlyPropertyInsurance,
+            MonthlyCreditLifeInsurance: assumptions.MonthlyCreditLifeInsurance,
+            AdministrativeExpenses: assumptions.AdministrativeExpenses,
+            AnnualDiscountRate: assumptions.AnnualDiscountRate));
     }
 
     // Peru does not observe daylight saving time, so Lima is always UTC-5.

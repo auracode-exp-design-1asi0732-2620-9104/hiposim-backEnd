@@ -10,9 +10,11 @@
     { "id": "sessions", "label": "Sesiones con al menos un evento", "type": "sessions" },
     { "id": "sim_started", "label": "Simulaciones iniciadas", "type": "count", "event": "simulation_started" },
     { "id": "sim_completed", "label": "Simulaciones completadas", "type": "count", "event": "simulation_completed" },
-    { "id": "completion_rate", "label": "Tasa de finalizacion de la simulacion", "type": "ratio", "numerator": "sim_completed", "denominator": "sim_started" },
+    { "id": "sessions_with_start", "label": "Sesiones con una simulacion iniciada", "type": "sessions", "event": "simulation_started" },
+    { "id": "sessions_started_and_completed", "label": "Sesiones que iniciaron y completaron una simulacion", "type": "sessions", "event": "simulation_completed", "also_with": "simulation_started" },
+    { "id": "completion_rate", "label": "Tasa de finalizacion de la simulacion (por sesiones)", "type": "ratio", "numerator": "sessions_started_and_completed", "denominator": "sessions_with_start" },
     { "id": "sessions_with_sim", "label": "Sesiones con una simulacion completada", "type": "sessions", "event": "simulation_completed" },
-    { "id": "sessions_with_contact", "label": "Sesiones con un contacto enviado", "type": "sessions", "event": "contact_message_sent" },
+    { "id": "sessions_with_contact", "label": "Sesiones con un contacto enviado", "type": "sessions", "event": ["contact_message_sent", "lead_sent"] },
     { "id": "contact_conversion", "label": "Conversion a contacto", "type": "ratio", "numerator": "sessions_with_contact", "denominator": "sessions_with_sim" },
     { "id": "pdf_downloads", "label": "Descargas de PDF", "type": "count", "event": "pdf_exported" },
     { "id": "time_to_first_sim", "label": "Mediana de tiempo hasta la primera simulacion completada", "type": "median_seconds_between", "to": "simulation_completed" }

@@ -7,6 +7,7 @@ using HipoSim.Api.Contact;
 using HipoSim.Api.Events;
 using HipoSim.Api.Data;
 using HipoSim.Api.Options;
+using HipoSim.Api.Parameters;
 using HipoSim.Api.Swagger;
 using HipoSim.Simulations;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -36,6 +37,9 @@ builder.Services.AddScoped<HipoSim.Api.Admin.ParameterChangeLog>();
 builder.Services.AddSingleton<JwtTokenService>();
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<ISimulationRepository, EfSimulationRepository>();
+// The financial parameters of the administrator (US09, US10): the engine reads them from the database.
+builder.Services.AddScoped<AdminParameterStore>();
+builder.Services.AddScoped<IBonusTierSource>(services => services.GetRequiredService<AdminParameterStore>());
 builder.Services.AddSimulations(builder.Configuration); // Preserves Franco's existing TS06 engine/controller.
 builder.Services.AddControllers();
 builder.Services.AddProblemDetails();
@@ -102,7 +106,7 @@ builder.Services.AddSwaggerGen(options =>
     options.SwaggerDoc("v1", new OpenApiInfo
     {
         Title = "HipoSim API",
-        Version = "v0.1.0",
+        Version = "v0.2.0",
         Description = """
             REST API of HipoSim, the mortgage simulator shared by the Android app, the advisor web app and the Landing Page.
 

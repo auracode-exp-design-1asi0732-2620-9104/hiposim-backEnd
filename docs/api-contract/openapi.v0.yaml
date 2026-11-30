@@ -1,11 +1,13 @@
 openapi: 3.0.3
 info:
   title: HipoSim API
-  version: 0.1.0
+  version: 0.2.0
   description: |
     Contract v0 (DRAFT) shared by the Android app, the advisor web app and the API.
     Scope: health, authentication, the simulation endpoint and its PDF report (TS03, TS06, TS07, US01, US02, US04, US05, US13, US22, US26).
-    It also lists the agencies a buyer can send a simulation to (`GET /api/agencies`, US21).
+    It also lists the agencies a buyer can send a simulation to (`GET /api/agencies`, US21), returns the
+    financial parameters in force (`GET /api/parameters`) and lets the administrator save them
+    (`PUT /api/admin/parameters/{key}`, US09 and US10) and preview a change (`POST /api/admin/parameters/preview`, US11).
     Leads (TS08, `/api/leads`) are not in this version.
 
     **Conventions**
@@ -59,6 +61,8 @@ tags:
     description: Anonymous usage events for the experiments (TS09).
   - name: Admin
     description: Platform administration. Every route requires the `admin` role (401 without a token, 403 for buyers and advisors).
+  - name: Parameters
+    description: Financial parameters in force, read by every client and by the simulation (US09, US10).
 paths:
   /health:
     get:
@@ -713,6 +717,36 @@ paths:
           description: Missing or invalid token.
         "403":
           description: The token does not belong to a buyer.
+  /api/parameters:
+    get:
+      tags: [Parameters]
+      operationId: getParameters
+      summary: Get the financial parameters in force (US09, US10)
+      description: |
+        The reference TEA and the price ranges of the Bono del Buen Pagador. `POST /api/simulations` applies these
+        ranges to every new simulation. The rate of a simulation is still the `annualEffectiveRate` of its request, so
+        a client that wants the reference rate reads it here and sends it. Saved simulations are not recalculated.
+
+        Both prices of a range are included, and a price shared by two ranges takes the lower one. A price outside
+        every range gets no bonus. The starting ranges come from the Landing Page and are not an official Fondo
+        Mivivienda table.
+      security: []
+      responses:
+        "200":
+          description: The values in force.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ParametersResponse"
+              example:
+                annualEffectiveRate: 0.0885
+                goodPayerBonusRanges:
+                  - { minPrice: 0, maxPrice: 200000, bonus: 26400 }
+                  - { minPrice: 200000, maxPrice: 300000, bonus: 18200 }
+                  - { minPrice: 300000, maxPrice: 400000, bonus: 10000 }
+                effectiveFrom:
+                  annualEffectiveRate: "2026-11-28T03:28:55+00:00"
+                  goodPayerBonusRanges: "2026-11-28T03:28:55+00:00"
   /api/admin/me:
     get:
       tags: [Admin]
@@ -739,6 +773,145 @@ paths:
                 role: admin
         "401":
           description: Missing, invalid or expired token.
+        "403":
+          description: The token belongs to a buyer or an advisor.
+  /api/admin/parameters/annualEffectiveRate:
+    put:
+      tags: [Admin]
+      operationId: updateReferenceRate
+      summary: Save the reference TEA (US09)
+      description: |
+        The new rate applies at once: `effectiveFrom` is the moment it is saved, and `GET /api/parameters` returns it.
+        There is no scheduling for a later date. The change and its history entry are saved in the same transaction.
+        `POST /api/simulations` still takes the rate from its own request.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateReferenceRateRequest"
+            example:
+              annualEffectiveRate: 0.09
+              supportingDocument: RM N° 001-2026-VIVIENDA
+      responses:
+        "200":
+          description: The parameters in force after the change.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ParametersResponse"
+        "400":
+          description: |
+            The rate is missing, zero, negative or above 1, or the supporting document is missing or does not have
+            3 to 300 characters. Nothing changes.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ValidationProblemDetails"
+        "401":
+          description: Missing, invalid or expired token, or an account that is no longer an administrator.
+        "403":
+          description: The token belongs to a buyer or an advisor.
+  /api/admin/parameters/goodPayerBonusRanges:
+    put:
+      tags: [Admin]
+      operationId: updateGoodPayerBonusRanges
+      summary: Save the Bono del Buen Pagador ranges (US10)
+      description: |
+        Replaces the whole table, which is stored sorted by `minPrice`, and the next simulation already uses it.
+        Saved simulations are not recalculated. Send from 1 to 10 ranges, in any order. In each range `minPrice` is
+        zero or more, `maxPrice` is greater than `minPrice`, and `bonus` is greater than 0 and lower than `maxPrice`.
+        Both prices are included. Two ranges may share a boundary price (it takes the lower range) but cannot overlap.
+        A price between two ranges, or outside all of them, gets no bonus.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateBonusRangesRequest"
+            example:
+              goodPayerBonusRanges:
+                - { minPrice: 0, maxPrice: 200000, bonus: 26400 }
+                - { minPrice: 200000, maxPrice: 300000, bonus: 18200 }
+                - { minPrice: 300000, maxPrice: 400000, bonus: 10000 }
+              supportingDocument: RM N° 001-2026-VIVIENDA
+      responses:
+        "200":
+          description: The parameters in force after the change.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ParametersResponse"
+        "400":
+          description: |
+            A range breaks a rule (for example `goodPayerBonusRanges[1].bonus`), the ranges overlap, or the supporting
+            document is missing or does not have 3 to 300 characters. Nothing changes.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ValidationProblemDetails"
+        "401":
+          description: Missing, invalid or expired token, or an account that is no longer an administrator.
+        "403":
+          description: The token belongs to a buyer or an advisor.
+  /api/admin/parameters/preview:
+    post:
+      tags: [Admin]
+      operationId: previewParameters
+      summary: Preview a change before publishing it (US11)
+      description: |
+        Calculates a standard simulation twice: with the values in force and with the ones in the request. The standard
+        simulation is a property of 280000 with a down payment of 42000, 240 months, no grace period and the Bono del
+        Buen Pagador requested. Send `annualEffectiveRate`, `goodPayerBonusRanges` or both; each one follows the rules
+        of its `PUT`, and the one that is not sent keeps the value in force. No supporting document is needed.
+        Nothing is saved: no parameter, history entry or simulation. `monthlyInstallment` is capital plus interest,
+        without insurance. When the down payment and the bonus cover the whole price, `financedAmount` and
+        `monthlyInstallment` are null, which usually means a mistyped amount.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ParameterPreviewRequest"
+            example:
+              annualEffectiveRate: 0.09
+      responses:
+        "200":
+          description: The standard simulation with the current and the proposed values.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ParameterPreviewResponse"
+              example:
+                standardSimulation:
+                  propertyPrice: 280000
+                  downPayment: 42000
+                  termInMonths: 240
+                  applyGoodPayerBonus: true
+                current:
+                  annualEffectiveRate: 0.0885
+                  goodPayerBonus: 18200
+                  financedAmount: 219800
+                  monthlyInstallment: 1908.88
+                proposed:
+                  annualEffectiveRate: 0.09
+                  goodPayerBonus: 18200
+                  financedAmount: 219800
+                  monthlyInstallment: 1928.22
+        "400":
+          description: No value was sent, or one of them breaks a rule of its `PUT`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ValidationProblemDetails"
+        "401":
+          description: Missing, invalid or expired token, or an account that is no longer an administrator.
         "403":
           description: The token belongs to a buyer or an advisor.
   /api/admin/parameters/history:
@@ -1015,6 +1188,106 @@ components:
         password:
           type: string
           format: password
+    GoodPayerBonusRange:
+      type: object
+      required: [minPrice, maxPrice, bonus]
+      properties:
+        minPrice: { type: number, description: Lowest property price of the range, included. }
+        maxPrice: { type: number, description: Highest property price of the range, included. }
+        bonus: { type: number, description: Bonus amount in PEN. }
+    UpdateReferenceRateRequest:
+      type: object
+      required: [annualEffectiveRate, supportingDocument]
+      properties:
+        annualEffectiveRate:
+          type: number
+          minimum: 0
+          exclusiveMinimum: true
+          maximum: 1
+          description: "TEA as a fraction: 0.0885 means 8.85%."
+        supportingDocument:
+          type: string
+          minLength: 3
+          maxLength: 300
+          description: Document that backs the change, such as a resolution number or its link.
+    UpdateBonusRangesRequest:
+      type: object
+      required: [goodPayerBonusRanges, supportingDocument]
+      properties:
+        goodPayerBonusRanges:
+          type: array
+          minItems: 1
+          maxItems: 10
+          items:
+            $ref: "#/components/schemas/GoodPayerBonusRange"
+        supportingDocument:
+          type: string
+          minLength: 3
+          maxLength: 300
+          description: Document that backs the change, such as a resolution number or its link.
+    ParameterPreviewRequest:
+      type: object
+      description: At least one of the two values.
+      minProperties: 1
+      properties:
+        annualEffectiveRate:
+          type: number
+          minimum: 0
+          exclusiveMinimum: true
+          maximum: 1
+          description: TEA to try. Omit it to keep the one in force.
+        goodPayerBonusRanges:
+          type: array
+          minItems: 1
+          maxItems: 10
+          description: Whole bonus table to try. Omit it to keep the one in force.
+          items:
+            $ref: "#/components/schemas/GoodPayerBonusRange"
+    StandardSimulation:
+      type: object
+      required: [propertyPrice, downPayment, termInMonths, applyGoodPayerBonus]
+      properties:
+        propertyPrice: { type: number }
+        downPayment: { type: number }
+        termInMonths: { type: integer }
+        applyGoodPayerBonus: { type: boolean }
+    PreviewResult:
+      type: object
+      required: [annualEffectiveRate, goodPayerBonus, financedAmount, monthlyInstallment]
+      properties:
+        annualEffectiveRate: { type: number }
+        goodPayerBonus: { type: number, description: 0 when the standard price is outside every range. }
+        financedAmount: { type: number, nullable: true, description: Null when there is nothing to finance. }
+        monthlyInstallment:
+          type: number
+          nullable: true
+          description: Capital plus interest, without insurance. Null when there is nothing to finance.
+    ParameterPreviewResponse:
+      type: object
+      required: [standardSimulation, current, proposed]
+      properties:
+        standardSimulation:
+          $ref: "#/components/schemas/StandardSimulation"
+        current:
+          $ref: "#/components/schemas/PreviewResult"
+        proposed:
+          $ref: "#/components/schemas/PreviewResult"
+    ParametersResponse:
+      type: object
+      required: [annualEffectiveRate, goodPayerBonusRanges, effectiveFrom]
+      properties:
+        annualEffectiveRate: { type: number, description: "Reference TEA as a fraction: 0.0885 means 8.85%." }
+        goodPayerBonusRanges:
+          type: array
+          items:
+            $ref: "#/components/schemas/GoodPayerBonusRange"
+        effectiveFrom:
+          type: object
+          description: Since when each value applies; null if it was never stored.
+          required: [annualEffectiveRate, goodPayerBonusRanges]
+          properties:
+            annualEffectiveRate: { type: string, format: date-time, nullable: true }
+            goodPayerBonusRanges: { type: string, format: date-time, nullable: true }
     ParameterChangeResponse:
       type: object
       required: [id, parameterKey, previousValue, newValue, changedBy, changedAt, supportingDocument]
