@@ -1,0 +1,49 @@
+name: API CI
+
+on:
+  push:
+    branches: [develop, main]
+  pull_request:
+    branches: [develop, main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: api-ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    name: Build and test API
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      DOTNET_NOLOGO: 'true'
+      DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up .NET 9
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '9.0.x'
+      - name: Restore dependencies
+        run: dotnet restore HipoSim.FinancialEngine.sln
+      - name: Build solution
+        run: dotnet build HipoSim.FinancialEngine.sln --configuration Release --no-restore
+      - name: Run all solution tests
+        run: >-
+          dotnet test HipoSim.FinancialEngine.sln --configuration Release --no-build --no-restore
+          --logger trx --results-directory "${{ runner.temp }}/hiposim-test-results"
+      - name: Upload test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: api-test-results
+          path: ${{ runner.temp }}/hiposim-test-results/**/*.trx
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Verify Docker build
+        run: docker build --tag hiposim-api:ci .
