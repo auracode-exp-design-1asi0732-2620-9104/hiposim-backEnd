@@ -45,6 +45,42 @@ public sealed class ExamplesSchemaFilter : ISchemaFilter
                 ["startDate"] = new OpenApiString("2026-10-01")
             },
             "ParameterChangeResponse" => ParameterChangeExample(),
+            "UpdateReferenceRateRequest" => new OpenApiObject
+            {
+                ["annualEffectiveRate"] = new OpenApiDouble(0.09),
+                ["supportingDocument"] = new OpenApiString("RM N° 001-2026-VIVIENDA")
+            },
+            "UpdateBonusRangesRequest" => new OpenApiObject
+            {
+                ["goodPayerBonusRanges"] = BonusRangesExample(27000),
+                ["supportingDocument"] = new OpenApiString("https://www.mivivienda.com.pe")
+            },
+            "ParameterPreviewRequest" => new OpenApiObject
+            {
+                ["annualEffectiveRate"] = new OpenApiDouble(0.095)
+            },
+            "ParametersResponse" => new OpenApiObject
+            {
+                ["annualEffectiveRate"] = new OpenApiDouble(0.09),
+                ["goodPayerBonusRanges"] = BonusRangesExample(26400),
+                ["effectiveFrom"] = new OpenApiObject
+                {
+                    ["annualEffectiveRate"] = new OpenApiString("2026-11-30T04:22:35.801491+00:00"),
+                    ["goodPayerBonusRanges"] = new OpenApiString("2026-11-30T04:22:18.294483+00:00")
+                }
+            },
+            "ParameterPreviewResponse" => new OpenApiObject
+            {
+                ["standardSimulation"] = new OpenApiObject
+                {
+                    ["propertyPrice"] = new OpenApiDouble(280000),
+                    ["downPayment"] = new OpenApiDouble(42000),
+                    ["termInMonths"] = new OpenApiInteger(240),
+                    ["applyGoodPayerBonus"] = new OpenApiBoolean(true)
+                },
+                ["current"] = PreviewResultExample(0.09, 1928.22),
+                ["proposed"] = PreviewResultExample(0.095, 1993.15)
+            },
             "ParameterChangeAuthor" => AdminAuthorExample(),
             _ => schema.Example
         };
@@ -60,6 +96,30 @@ public sealed class ExamplesSchemaFilter : ISchemaFilter
         ["changedBy"] = AdminAuthorExample(),
         ["changedAt"] = new OpenApiString("2026-11-28T14:05:00+00:00"),
         ["supportingDocument"] = new OpenApiString("RM N° 001-2026-VIVIENDA")
+    };
+
+    /// <summary>The Bono del Buen Pagador table of the AddAdminParameters migration, with the first bonus given.</summary>
+    private static OpenApiArray BonusRangesExample(double firstBonus) => new()
+    {
+        BonusRange(0, 200000, firstBonus),
+        BonusRange(200000, 300000, 18200),
+        BonusRange(300000, 400000, 10000)
+    };
+
+    private static OpenApiObject BonusRange(double minPrice, double maxPrice, double bonus) => new()
+    {
+        ["minPrice"] = new OpenApiDouble(minPrice),
+        ["maxPrice"] = new OpenApiDouble(maxPrice),
+        ["bonus"] = new OpenApiDouble(bonus)
+    };
+
+    /// <summary>The standard simulation of US11 (280000, 42000 down, 240 months) with one rate.</summary>
+    private static OpenApiObject PreviewResultExample(double rate, double installment) => new()
+    {
+        ["annualEffectiveRate"] = new OpenApiDouble(rate),
+        ["goodPayerBonus"] = new OpenApiDouble(18200),
+        ["financedAmount"] = new OpenApiDouble(219800),
+        ["monthlyInstallment"] = new OpenApiDouble(installment)
     };
 
     /// <summary>The administrator created by the seed (Seed__Admin__Email).</summary>
@@ -111,7 +171,13 @@ public sealed class ApiDocumentationOperationFilter : IOperationFilter
         [("/api/simulations", "400")] = Problem(400, "One or more validation errors occurred.",
             "downPayment", "The down payment must be at least 10% of the property price."),
         [("/api/admin/parameters/history", "400")] = Problem(400, "One or more validation errors occurred.",
-            "limit", "limit must be between 1 and 200.")
+            "limit", "limit must be between 1 and 200."),
+        [("/api/admin/parameters/annualeffectiverate", "400")] = Problem(400, "One or more validation errors occurred.",
+            "annualEffectiveRate", "The annualEffectiveRate must be a fraction greater than 0 and at most 1 (0.085 means 8.5%)."),
+        [("/api/admin/parameters/goodpayerbonusranges", "400")] = Problem(400, "One or more validation errors occurred.",
+            "goodPayerBonusRanges", "The ranges cannot overlap. Two ranges may only share a boundary price."),
+        [("/api/admin/parameters/preview", "400")] = Problem(400, "One or more validation errors occurred.",
+            "annualEffectiveRate", "Send annualEffectiveRate, goodPayerBonusRanges or both.")
     };
 
     public void Apply(OpenApiOperation operation, OperationFilterContext context)

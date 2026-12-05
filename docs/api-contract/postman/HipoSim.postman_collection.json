@@ -1,7 +1,7 @@
 ﻿{
   "info": {
-    "name": "HipoSim API v0.2.0",
-    "description": "Coleccion de la seccion 5.2.6 (RESTful API Documentation). Auth (TS07, US13, US26) y Simulations (TS06) estan implementados. Agencies y Leads son carpetas vacias que se llenan cuando existan los endpoints. Admin (rol admin y US12) cubre los codigos 200, 400, 401 y 403 de /api/admin. Contrato: docs/api-contract/openapi.v0.yaml. Ejecutar la carpeta Auth en orden: el registro crea el correo y el token que usan los demas requests.",
+    "name": "HipoSim API v0.3.0",
+    "description": "Coleccion de la seccion 5.2.6 (RESTful API Documentation). Auth (TS07, US13, US26) y Simulations (TS06) estan implementados. Agencies y Leads son carpetas vacias que se llenan cuando existan los endpoints. Admin (rol admin, US09, US10, US11 y US12) cubre los codigos 200, 400, 401 y 403 de /api/admin. Contrato: docs/api-contract/openapi.v0.yaml. Ejecutar la carpeta Auth en orden: el registro crea el correo y el token que usan los demas requests.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -16,7 +16,9 @@
     { "key": "advisorEmail", "value": "" },
     { "key": "advisorPassword", "value": "" },
     { "key": "advisorToken", "value": "" },
-    { "key": "buyerToken", "value": "" }
+    { "key": "buyerToken", "value": "" },
+    { "key": "originalRate", "value": "" },
+    { "key": "originalRanges", "value": "" }
   ],
   "item": [
     {
@@ -471,7 +473,7 @@
     },
     {
       "name": "Admin",
-      "description": "Administrador de la plataforma (rol admin) y US12. Ejecutar despues de la carpeta Auth, que registra al Comprador (buyerEmail). Antes de correrla, completar adminEmail, adminPassword, advisorEmail y advisorPassword con los valores del seed. Todas las rutas de /api/admin responden 401 sin token y 403 para Compradores y Asesores.",
+      "description": "Administrador de la plataforma (rol admin) y US12. Ejecutar despues de la carpeta Auth, que registra al Comprador (buyerEmail). Antes de correrla, completar adminEmail, adminPassword, advisorEmail y advisorPassword con los valores del seed. Todas las rutas de /api/admin responden 401 sin token y 403 para Compradores y Asesores. Incluye US09 (tasa), US10 (rangos del bono) y US11 (previsualizacion): los cambios de prueba se guardan en el historial y al final la carpeta restaura la tasa y los rangos que habia. Correrla en local, no en la demo.",
       "item": [
         {
           "name": "Login del Administrador de la plataforma (200)",
@@ -1736,6 +1738,1915 @@
               "_postman_previewlanguage": "text",
               "header": [],
               "body": ""
+            }
+          ]
+        },
+        {
+          "name": "Parametros vigentes (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 con la tasa y los rangos vigentes', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.annualEffectiveRate).to.be.above(0);",
+                  "  pm.expect(b.goodPayerBonusRanges).to.be.an('array').that.is.not.empty;",
+                  "  pm.collectionVariables.set('originalRate', JSON.stringify(b.annualEffectiveRate));",
+                  "  pm.collectionVariables.set('originalRanges', JSON.stringify(b.goodPayerBonusRanges));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/parameters",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "parameters"
+              ]
+            },
+            "description": "Ruta publica que leen la app y la web: la tasa de referencia y los rangos del Bono del Buen Pagador en vigor. Guarda los valores actuales en originalRate y originalRanges para restaurarlos al final de la carpeta."
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "originalRequest": {
+                "auth": {
+                  "type": "noauth"
+                },
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/parameters",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "parameters"
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                }
+              ],
+              "body": "{\n  \"annualEffectiveRate\": 0.0885,\n  \"goodPayerBonusRanges\": [\n    {\n      \"minPrice\": 0,\n      \"maxPrice\": 200000,\n      \"bonus\": 26400\n    },\n    {\n      \"minPrice\": 200000,\n      \"maxPrice\": 300000,\n      \"bonus\": 18200\n    },\n    {\n      \"minPrice\": 300000,\n      \"maxPrice\": 400000,\n      \"bonus\": 10000\n    }\n  ],\n  \"effectiveFrom\": {\n    \"annualEffectiveRate\": \"2026-11-30T04:22:18.294483+00:00\",\n    \"goodPayerBonusRanges\": \"2026-11-30T04:22:18.294483+00:00\"\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "US11 - Previsualizar una tasa nueva (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 con la cuota actual y la propuesta, sin guardar nada (US11)', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.standardSimulation).to.include({ propertyPrice: 280000, downPayment: 42000, termInMonths: 240 });",
+                  "  pm.expect(b.current.annualEffectiveRate).to.eql(JSON.parse(pm.collectionVariables.get('originalRate')));",
+                  "  pm.expect(b.proposed.annualEffectiveRate).to.eql(0.095);",
+                  "  pm.expect(b.proposed.monthlyInstallment).to.be.above(b.current.monthlyInstallment);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/admin/parameters/preview",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "admin",
+                "parameters",
+                "preview"
+              ]
+            },
+            "description": "Calcula la simulacion estandar (S/ 280,000, cuota inicial S/ 42,000, 240 meses, con bono) con los valores vigentes y con los propuestos. No guarda nada: ni el parametro ni el historial.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"annualEffectiveRate\": 0.095\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "originalRequest": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{adminToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/admin/parameters/preview",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "admin",
+                    "parameters",
+                    "preview"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"annualEffectiveRate\": 0.095\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                }
+              ],
+              "body": "{\n  \"standardSimulation\": {\n    \"propertyPrice\": 280000,\n    \"downPayment\": 42000,\n    \"termInMonths\": 240,\n    \"applyGoodPayerBonus\": true\n  },\n  \"current\": {\n    \"annualEffectiveRate\": 0.0885,\n    \"goodPayerBonus\": 18200,\n    \"financedAmount\": 219800,\n    \"monthlyInstallment\": 1908.88\n  },\n  \"proposed\": {\n    \"annualEffectiveRate\": 0.095,\n    \"goodPayerBonus\": 18200,\n    \"financedAmount\": 219800,\n    \"monthlyInstallment\": 1993.15\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "US11 - Previsualizar sin valores (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400 pide al menos un valor', function () {",
+                  "  pm.response.to.have.status(400);",
+                  "  pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json');",
+                  "  pm.expect(pm.response.json().errors).to.have.all.keys('annualEffectiveRate', 'goodPayerBonusRanges');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/admin/parameters/preview",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "admin",
+                "parameters",
+                "preview"
+              ]
+            },
+            "description": "Hay que enviar annualEffectiveRate, goodPayerBonusRanges o los dos.",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "400 Bad Request",
+              "originalRequest": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{adminToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/admin/parameters/preview",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "admin",
+                    "parameters",
+                    "preview"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Bad Request",
+              "code": 400,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/problem+json; charset=utf-8"
+                }
+              ],
+              "body": "{\n  \"type\": \"https://tools.ietf.org/html/rfc9110#section-15.5.1\",\n  \"title\": \"One or more validation errors occurred.\",\n  \"status\": 400,\n  \"errors\": {\n    \"annualEffectiveRate\": [\n      \"Send annualEffectiveRate, goodPayerBonusRanges or both.\"\n    ],\n    \"goodPayerBonusRanges\": [\n      \"Send annualEffectiveRate, goodPayerBonusRanges or both.\"\n    ]\n  },\n  \"traceId\": \"00-25824b71147fa83dd090a5885a5ebc5f-d4ed42e2e18646fe-00\"\n}"
+            }
+          ]
+        },
+        {
+          "name": "US11 - Previsualizar sin token (401)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('401 sin token', function () {",
+                  "  pm.response.to.have.status(401);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/admin/parameters/preview",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "admin",
+                "parameters",
+                "preview"
+              ]
+            },
+            "description": "Sin token la API responde 401.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"annualEffectiveRate\": 0.095\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "401 Unauthorized",
+              "originalRequest": {
+                "auth": {
+                  "type": "noauth"
+                },
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/admin/parameters/preview",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "admin",
+                    "parameters",
+                    "preview"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"annualEffectiveRate\": 0.095\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Unauthorized",
+              "code": 401,
+              "_postman_previewlanguage": "text",
+              "header": [
+                {
+                  "key": "WWW-Authenticate",
+                  "value": "Bearer"
+                }
+              ],
+              "body": ""
+            }
+          ]
+        },
+        {
+          "name": "US11 - Previsualizar como Comprador (403)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('403 para el Comprador', function () {",
+                  "  pm.response.to.have.status(403);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{buyerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/admin/parameters/preview",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "admin",
+                "parameters",
+                "preview"
+              ]
+            },
+            "description": "El Comprador no puede previsualizar cambios de parametros.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"annualEffectiveRate\": 0.095\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "403 Forbidden",
+              "originalRequest": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{buyerToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/admin/parameters/preview",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "admin",
+                    "parameters",
+                    "preview"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"annualEffectiveRate\": 0.095\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Forbidden",
+              "code": 403,
+              "_postman_previewlanguage": "text",
+              "header": [],
+              "body": ""
+            }
+          ]
+        },
+        {
+          "name": "US09 - Guardar la tasa de referencia (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 con la tasa nueva vigente (US09)', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.annualEffectiveRate).to.eql(0.09);",
+                  "  pm.expect(b.effectiveFrom.annualEffectiveRate).to.be.a('string');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/admin/parameters/annualEffectiveRate",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "admin",
+                "parameters",
+                "annualEffectiveRate"
+              ]
+            },
+            "description": "Guarda la TEA de referencia (0.09 es 9%) con su documento de sustento. Rige desde ese momento, GET /api/parameters la devuelve y el cambio queda en el historial (US12). El valor original se restaura al final de la carpeta.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"annualEffectiveRate\": 0.09,\n  \"supportingDocument\": \"RM N° 001-2026-VIVIENDA\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "originalRequest": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{adminToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "PUT",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/admin/parameters/annualEffectiveRate",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "admin",
+                    "parameters",
+                    "annualEffectiveRate"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"annualEffectiveRate\": 0.09,\n  \"supportingDocument\": \"RM N° 001-2026-VIVIENDA\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                }
+              ],
+              "body": "{\n  \"annualEffectiveRate\": 0.09,\n  \"goodPayerBonusRanges\": [\n    {\n      \"minPrice\": 0,\n      \"maxPrice\": 200000,\n      \"bonus\": 26400\n    },\n    {\n      \"minPrice\": 200000,\n      \"maxPrice\": 300000,\n      \"bonus\": 18200\n    },\n    {\n      \"minPrice\": 300000,\n      \"maxPrice\": 400000,\n      \"bonus\": 10000\n    }\n  ],\n  \"effectiveFrom\": {\n    \"annualEffectiveRate\": \"2026-11-30T04:22:35.801491+00:00\",\n    \"goodPayerBonusRanges\": \"2026-11-30T04:22:18.294483+00:00\"\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "US09 - Tasa y documento invalidos (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400 lista la tasa y el documento', function () {",
+                  "  pm.response.to.have.status(400);",
+                  "  pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json');",
+                  "  pm.expect(pm.response.json().errors).to.have.all.keys('annualEffectiveRate', 'supportingDocument');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/admin/parameters/annualEffectiveRate",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "admin",
+                "parameters",
+                "annualEffectiveRate"
+              ]
+            },
+            "description": "La tasa debe ser mayor que 0 y como maximo 1, y el documento de sustento debe tener de 3 a 300 caracteres. No se cambia nada.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"annualEffectiveRate\": 0,\n  \"supportingDocument\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "400 Bad Request",
+              "originalRequest": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{adminToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "PUT",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/admin/parameters/annualEffectiveRate",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "admin",
+                    "parameters",
+                    "annualEffectiveRate"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"annualEffectiveRate\": 0,\n  \"supportingDocument\": \"\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Bad Request",
+              "code": 400,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/problem+json; charset=utf-8"
+                }
+              ],
+              "body": "{\n  \"type\": \"https://tools.ietf.org/html/rfc9110#section-15.5.1\",\n  \"title\": \"One or more validation errors occurred.\",\n  \"status\": 400,\n  \"errors\": {\n    \"supportingDocument\": [\n      \"supportingDocument is required and must have 3 to 300 characters.\"\n    ],\n    \"annualEffectiveRate\": [\n      \"The annualEffectiveRate must be a fraction greater than 0 and at most 1 (0.085 means 8.5%).\"\n    ]\n  },\n  \"traceId\": \"00-24bdd407126f6c6e762922ec91303804-c06b96f0bbef8f43-00\"\n}"
+            }
+          ]
+        },
+        {
+          "name": "US09 - Guardar la tasa sin token (401)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('401 sin token', function () {",
+                  "  pm.response.to.have.status(401);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/admin/parameters/annualEffectiveRate",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "admin",
+                "parameters",
+                "annualEffectiveRate"
+              ]
+            },
+            "description": "Sin token la API responde 401.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"annualEffectiveRate\": 0.09,\n  \"supportingDocument\": \"RM N° 001-2026-VIVIENDA\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "401 Unauthorized",
+              "originalRequest": {
+                "auth": {
+                  "type": "noauth"
+                },
+                "method": "PUT",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/admin/parameters/annualEffectiveRate",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "admin",
+                    "parameters",
+                    "annualEffectiveRate"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"annualEffectiveRate\": 0.09,\n  \"supportingDocument\": \"RM N° 001-2026-VIVIENDA\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Unauthorized",
+              "code": 401,
+              "_postman_previewlanguage": "text",
+              "header": [
+                {
+                  "key": "WWW-Authenticate",
+                  "value": "Bearer"
+                }
+              ],
+              "body": ""
+            }
+          ]
+        },
+        {
+          "name": "US09 - Guardar la tasa como Comprador (403)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('403 para el Comprador', function () {",
+                  "  pm.response.to.have.status(403);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{buyerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/admin/parameters/annualEffectiveRate",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "admin",
+                "parameters",
+                "annualEffectiveRate"
+              ]
+            },
+            "description": "El Comprador no puede cambiar la tasa.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"annualEffectiveRate\": 0.09,\n  \"supportingDocument\": \"RM N° 001-2026-VIVIENDA\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "403 Forbidden",
+              "originalRequest": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{buyerToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "PUT",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/admin/parameters/annualEffectiveRate",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "admin",
+                    "parameters",
+                    "annualEffectiveRate"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"annualEffectiveRate\": 0.09,\n  \"supportingDocument\": \"RM N° 001-2026-VIVIENDA\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Forbidden",
+              "code": 403,
+              "_postman_previewlanguage": "text",
+              "header": [],
+              "body": ""
+            }
+          ]
+        },
+        {
+          "name": "US09 - Guardar la tasa como Asesor (403)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('403 para el Asesor', function () {",
+                  "  pm.response.to.have.status(403);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{advisorToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/admin/parameters/annualEffectiveRate",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "admin",
+                "parameters",
+                "annualEffectiveRate"
+              ]
+            },
+            "description": "El Asesor no puede cambiar la tasa.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"annualEffectiveRate\": 0.09,\n  \"supportingDocument\": \"RM N° 001-2026-VIVIENDA\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "403 Forbidden",
+              "originalRequest": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{advisorToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "PUT",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/admin/parameters/annualEffectiveRate",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "admin",
+                    "parameters",
+                    "annualEffectiveRate"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"annualEffectiveRate\": 0.09,\n  \"supportingDocument\": \"RM N° 001-2026-VIVIENDA\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Forbidden",
+              "code": 403,
+              "_postman_previewlanguage": "text",
+              "header": [],
+              "body": ""
+            }
+          ]
+        },
+        {
+          "name": "US10 - Guardar los rangos del bono (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 con la tabla nueva vigente (US10)', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.goodPayerBonusRanges[0]).to.eql({ minPrice: 0, maxPrice: 200000, bonus: 27000 });",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/admin/parameters/goodPayerBonusRanges",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "admin",
+                "parameters",
+                "goodPayerBonusRanges"
+              ]
+            },
+            "description": "Reemplaza toda la tabla del Bono del Buen Pagador (de 1 a 10 rangos) con su documento de sustento. La siguiente simulacion ya la usa. La tabla original se restaura al final de la carpeta.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"goodPayerBonusRanges\": [\n    {\n      \"minPrice\": 0,\n      \"maxPrice\": 200000,\n      \"bonus\": 27000\n    },\n    {\n      \"minPrice\": 200000,\n      \"maxPrice\": 300000,\n      \"bonus\": 18200\n    },\n    {\n      \"minPrice\": 300000,\n      \"maxPrice\": 400000,\n      \"bonus\": 10000\n    }\n  ],\n  \"supportingDocument\": \"https://www.mivivienda.com.pe\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "originalRequest": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{adminToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "PUT",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/admin/parameters/goodPayerBonusRanges",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "admin",
+                    "parameters",
+                    "goodPayerBonusRanges"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"goodPayerBonusRanges\": [\n    {\n      \"minPrice\": 0,\n      \"maxPrice\": 200000,\n      \"bonus\": 27000\n    },\n    {\n      \"minPrice\": 200000,\n      \"maxPrice\": 300000,\n      \"bonus\": 18200\n    },\n    {\n      \"minPrice\": 300000,\n      \"maxPrice\": 400000,\n      \"bonus\": 10000\n    }\n  ],\n  \"supportingDocument\": \"https://www.mivivienda.com.pe\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                }
+              ],
+              "body": "{\n  \"annualEffectiveRate\": 0.09,\n  \"goodPayerBonusRanges\": [\n    {\n      \"minPrice\": 0,\n      \"maxPrice\": 200000,\n      \"bonus\": 27000\n    },\n    {\n      \"minPrice\": 200000,\n      \"maxPrice\": 300000,\n      \"bonus\": 18200\n    },\n    {\n      \"minPrice\": 300000,\n      \"maxPrice\": 400000,\n      \"bonus\": 10000\n    }\n  ],\n  \"effectiveFrom\": {\n    \"annualEffectiveRate\": \"2026-11-30T04:22:35.801491+00:00\",\n    \"goodPayerBonusRanges\": \"2026-11-30T04:22:35.95909+00:00\"\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "US10 - Rangos que se solapan (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400 por rangos solapados', function () {",
+                  "  pm.response.to.have.status(400);",
+                  "  pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json');",
+                  "  pm.expect(pm.response.json().errors).to.have.property('goodPayerBonusRanges');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/admin/parameters/goodPayerBonusRanges",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "admin",
+                "parameters",
+                "goodPayerBonusRanges"
+              ]
+            },
+            "description": "Dos rangos solo pueden compartir el precio del limite. No se cambia nada.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"goodPayerBonusRanges\": [\n    {\n      \"minPrice\": 0,\n      \"maxPrice\": 250000,\n      \"bonus\": 27000\n    },\n    {\n      \"minPrice\": 200000,\n      \"maxPrice\": 300000,\n      \"bonus\": 18200\n    }\n  ],\n  \"supportingDocument\": \"RM N° 002-2026-VIVIENDA\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "400 Bad Request",
+              "originalRequest": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{adminToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "PUT",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/admin/parameters/goodPayerBonusRanges",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "admin",
+                    "parameters",
+                    "goodPayerBonusRanges"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"goodPayerBonusRanges\": [\n    {\n      \"minPrice\": 0,\n      \"maxPrice\": 250000,\n      \"bonus\": 27000\n    },\n    {\n      \"minPrice\": 200000,\n      \"maxPrice\": 300000,\n      \"bonus\": 18200\n    }\n  ],\n  \"supportingDocument\": \"RM N° 002-2026-VIVIENDA\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Bad Request",
+              "code": 400,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/problem+json; charset=utf-8"
+                }
+              ],
+              "body": "{\n  \"type\": \"https://tools.ietf.org/html/rfc9110#section-15.5.1\",\n  \"title\": \"One or more validation errors occurred.\",\n  \"status\": 400,\n  \"errors\": {\n    \"goodPayerBonusRanges\": [\n      \"The ranges cannot overlap. Two ranges may only share a boundary price.\"\n    ]\n  },\n  \"traceId\": \"00-dfe6b901d373930467a082f6491921f4-7c8edf8458d70a69-00\"\n}"
+            }
+          ]
+        },
+        {
+          "name": "US10 - Montos negativos (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400 indica el rango y el campo con error', function () {",
+                  "  pm.response.to.have.status(400);",
+                  "  pm.expect(pm.response.json().errors).to.have.all.keys('goodPayerBonusRanges[0].minPrice', 'goodPayerBonusRanges[0].bonus');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/admin/parameters/goodPayerBonusRanges",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "admin",
+                "parameters",
+                "goodPayerBonusRanges"
+              ]
+            },
+            "description": "El precio minimo no puede ser negativo y el bono debe ser mayor que 0. Cada error indica su rango.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"goodPayerBonusRanges\": [\n    {\n      \"minPrice\": -1,\n      \"maxPrice\": 200000,\n      \"bonus\": -5\n    }\n  ],\n  \"supportingDocument\": \"RM N° 002-2026-VIVIENDA\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "400 Bad Request",
+              "originalRequest": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{adminToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "PUT",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/admin/parameters/goodPayerBonusRanges",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "admin",
+                    "parameters",
+                    "goodPayerBonusRanges"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"goodPayerBonusRanges\": [\n    {\n      \"minPrice\": -1,\n      \"maxPrice\": 200000,\n      \"bonus\": -5\n    }\n  ],\n  \"supportingDocument\": \"RM N° 002-2026-VIVIENDA\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Bad Request",
+              "code": 400,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/problem+json; charset=utf-8"
+                }
+              ],
+              "body": "{\n  \"type\": \"https://tools.ietf.org/html/rfc9110#section-15.5.1\",\n  \"title\": \"One or more validation errors occurred.\",\n  \"status\": 400,\n  \"errors\": {\n    \"goodPayerBonusRanges[0].bonus\": [\n      \"The bonus is required and must be greater than 0.\"\n    ],\n    \"goodPayerBonusRanges[0].minPrice\": [\n      \"The minPrice is required and cannot be negative.\"\n    ]\n  },\n  \"traceId\": \"00-2bb03793651ba8e9fbe827370c04e876-8f3189e128b3649f-00\"\n}"
+            }
+          ]
+        },
+        {
+          "name": "US10 - Guardar los rangos sin token (401)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('401 sin token', function () {",
+                  "  pm.response.to.have.status(401);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/admin/parameters/goodPayerBonusRanges",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "admin",
+                "parameters",
+                "goodPayerBonusRanges"
+              ]
+            },
+            "description": "Sin token la API responde 401.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"goodPayerBonusRanges\": [\n    {\n      \"minPrice\": 0,\n      \"maxPrice\": 200000,\n      \"bonus\": 27000\n    },\n    {\n      \"minPrice\": 200000,\n      \"maxPrice\": 300000,\n      \"bonus\": 18200\n    },\n    {\n      \"minPrice\": 300000,\n      \"maxPrice\": 400000,\n      \"bonus\": 10000\n    }\n  ],\n  \"supportingDocument\": \"https://www.mivivienda.com.pe\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "401 Unauthorized",
+              "originalRequest": {
+                "auth": {
+                  "type": "noauth"
+                },
+                "method": "PUT",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/admin/parameters/goodPayerBonusRanges",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "admin",
+                    "parameters",
+                    "goodPayerBonusRanges"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"goodPayerBonusRanges\": [\n    {\n      \"minPrice\": 0,\n      \"maxPrice\": 200000,\n      \"bonus\": 27000\n    },\n    {\n      \"minPrice\": 200000,\n      \"maxPrice\": 300000,\n      \"bonus\": 18200\n    },\n    {\n      \"minPrice\": 300000,\n      \"maxPrice\": 400000,\n      \"bonus\": 10000\n    }\n  ],\n  \"supportingDocument\": \"https://www.mivivienda.com.pe\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Unauthorized",
+              "code": 401,
+              "_postman_previewlanguage": "text",
+              "header": [
+                {
+                  "key": "WWW-Authenticate",
+                  "value": "Bearer"
+                }
+              ],
+              "body": ""
+            }
+          ]
+        },
+        {
+          "name": "US10 - Guardar los rangos como Asesor (403)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('403 para el Asesor', function () {",
+                  "  pm.response.to.have.status(403);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{advisorToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/admin/parameters/goodPayerBonusRanges",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "admin",
+                "parameters",
+                "goodPayerBonusRanges"
+              ]
+            },
+            "description": "El Asesor no puede cambiar los rangos del bono.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"goodPayerBonusRanges\": [\n    {\n      \"minPrice\": 0,\n      \"maxPrice\": 200000,\n      \"bonus\": 27000\n    },\n    {\n      \"minPrice\": 200000,\n      \"maxPrice\": 300000,\n      \"bonus\": 18200\n    },\n    {\n      \"minPrice\": 300000,\n      \"maxPrice\": 400000,\n      \"bonus\": 10000\n    }\n  ],\n  \"supportingDocument\": \"https://www.mivivienda.com.pe\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "403 Forbidden",
+              "originalRequest": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{advisorToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "PUT",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/admin/parameters/goodPayerBonusRanges",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "admin",
+                    "parameters",
+                    "goodPayerBonusRanges"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"goodPayerBonusRanges\": [\n    {\n      \"minPrice\": 0,\n      \"maxPrice\": 200000,\n      \"bonus\": 27000\n    },\n    {\n      \"minPrice\": 200000,\n      \"maxPrice\": 300000,\n      \"bonus\": 18200\n    },\n    {\n      \"minPrice\": 300000,\n      \"maxPrice\": 400000,\n      \"bonus\": 10000\n    }\n  ],\n  \"supportingDocument\": \"https://www.mivivienda.com.pe\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Forbidden",
+              "code": 403,
+              "_postman_previewlanguage": "text",
+              "header": [],
+              "body": ""
+            }
+          ]
+        },
+        {
+          "name": "US12 - El historial registra los cambios guardados (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 con los ultimos cambios de rangos y tasa (US12)', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const [ranges, rate] = pm.response.json();",
+                  "  pm.expect(ranges.parameterKey).to.eql('goodPayerBonusRanges');",
+                  "  pm.expect(ranges.supportingDocument).to.eql('https://www.mivivienda.com.pe');",
+                  "  pm.expect(rate.parameterKey).to.eql('annualEffectiveRate');",
+                  "  pm.expect(rate.newValue).to.eql(0.09);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/admin/parameters/history",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "admin",
+                "parameters",
+                "history"
+              ]
+            },
+            "description": "Los dos cambios guardados arriba aparecen primero en el historial, con su documento de sustento."
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "originalRequest": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{adminToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/admin/parameters/history",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "admin",
+                    "parameters",
+                    "history"
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                }
+              ],
+              "body": "[\n  {\n    \"id\": \"509df511-bb48-4638-8407-013c8d6af050\",\n    \"parameterKey\": \"goodPayerBonusRanges\",\n    \"previousValue\": [\n      {\n        \"minPrice\": 0,\n        \"maxPrice\": 200000,\n        \"bonus\": 26400\n      },\n      {\n        \"minPrice\": 200000,\n        \"maxPrice\": 300000,\n        \"bonus\": 18200\n      },\n      {\n        \"minPrice\": 300000,\n        \"maxPrice\": 400000,\n        \"bonus\": 10000\n      }\n    ],\n    \"newValue\": [\n      {\n        \"minPrice\": 0,\n        \"maxPrice\": 200000,\n        \"bonus\": 27000\n      },\n      {\n        \"minPrice\": 200000,\n        \"maxPrice\": 300000,\n        \"bonus\": 18200\n      },\n      {\n        \"minPrice\": 300000,\n        \"maxPrice\": 400000,\n        \"bonus\": 10000\n      }\n    ],\n    \"changedBy\": {\n      \"id\": \"6ab9edd3-3969-4a83-9890-494a76782765\",\n      \"fullName\": \"HipoSim Admin\",\n      \"email\": \"admin.demo@hiposim.test\"\n    },\n    \"changedAt\": \"2026-11-30T04:22:35.95909+00:00\",\n    \"supportingDocument\": \"https://www.mivivienda.com.pe\"\n  },\n  {\n    \"id\": \"cb8bf673-aa58-465c-a337-19c87d5c3940\",\n    \"parameterKey\": \"annualEffectiveRate\",\n    \"previousValue\": 0.0885,\n    \"newValue\": 0.09,\n    \"changedBy\": {\n      \"id\": \"6ab9edd3-3969-4a83-9890-494a76782765\",\n      \"fullName\": \"HipoSim Admin\",\n      \"email\": \"admin.demo@hiposim.test\"\n    },\n    \"changedAt\": \"2026-11-30T04:22:35.801491+00:00\",\n    \"supportingDocument\": \"RM N° 001-2026-VIVIENDA\"\n  }\n]"
+            }
+          ]
+        },
+        {
+          "name": "Restaurar la tasa original (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 con la tasa original', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().annualEffectiveRate).to.eql(JSON.parse(pm.collectionVariables.get('originalRate')));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/admin/parameters/annualEffectiveRate",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "admin",
+                "parameters",
+                "annualEffectiveRate"
+              ]
+            },
+            "description": "Deja la tasa como estaba antes de correr la carpeta (originalRate). Tambien queda en el historial.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"annualEffectiveRate\": {{originalRate}},\n  \"supportingDocument\": \"Restauracion despues de las pruebas de Postman\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "originalRequest": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{adminToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "PUT",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/admin/parameters/annualEffectiveRate",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "admin",
+                    "parameters",
+                    "annualEffectiveRate"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"annualEffectiveRate\": {{originalRate}},\n  \"supportingDocument\": \"Restauracion despues de las pruebas de Postman\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                }
+              ],
+              "body": "{\n  \"annualEffectiveRate\": 0.0885,\n  \"goodPayerBonusRanges\": [\n    {\n      \"minPrice\": 0,\n      \"maxPrice\": 200000,\n      \"bonus\": 27000\n    },\n    {\n      \"minPrice\": 200000,\n      \"maxPrice\": 300000,\n      \"bonus\": 18200\n    },\n    {\n      \"minPrice\": 300000,\n      \"maxPrice\": 400000,\n      \"bonus\": 10000\n    }\n  ],\n  \"effectiveFrom\": {\n    \"annualEffectiveRate\": \"2026-11-30T04:24:40.87939+00:00\",\n    \"goodPayerBonusRanges\": \"2026-11-30T04:22:35.95909+00:00\"\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "Restaurar los rangos originales (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 con los rangos originales', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().goodPayerBonusRanges).to.eql(JSON.parse(pm.collectionVariables.get('originalRanges')));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/admin/parameters/goodPayerBonusRanges",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "admin",
+                "parameters",
+                "goodPayerBonusRanges"
+              ]
+            },
+            "description": "Deja la tabla del bono como estaba antes de correr la carpeta (originalRanges). Tambien queda en el historial.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"goodPayerBonusRanges\": {{originalRanges}},\n  \"supportingDocument\": \"Restauracion despues de las pruebas de Postman\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "originalRequest": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{adminToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "PUT",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/admin/parameters/goodPayerBonusRanges",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "admin",
+                    "parameters",
+                    "goodPayerBonusRanges"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"goodPayerBonusRanges\": {{originalRanges}},\n  \"supportingDocument\": \"Restauracion despues de las pruebas de Postman\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                }
+              ],
+              "body": "{\n  \"annualEffectiveRate\": 0.0885,\n  \"goodPayerBonusRanges\": [\n    {\n      \"minPrice\": 0,\n      \"maxPrice\": 200000,\n      \"bonus\": 26400\n    },\n    {\n      \"minPrice\": 200000,\n      \"maxPrice\": 300000,\n      \"bonus\": 18200\n    },\n    {\n      \"minPrice\": 300000,\n      \"maxPrice\": 400000,\n      \"bonus\": 10000\n    }\n  ],\n  \"effectiveFrom\": {\n    \"annualEffectiveRate\": \"2026-11-30T04:24:40.87939+00:00\",\n    \"goodPayerBonusRanges\": \"2026-11-30T04:24:40.896043+00:00\"\n  }\n}"
             }
           ]
         }
